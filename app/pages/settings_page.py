@@ -162,8 +162,9 @@ class SettingsPage(QScrollArea):
         answer = QMessageBox.question(
             self,
             "Clear demo data",
-            "Reset sample ballots, results, imported images, and the prototype audit log?\n\n"
-            "Saved settings will be kept.",
+            "Reset legacy sample data and supervisor DEMO ballots, votes, reviews, and imported images, "
+            "along with the prototype audit log?\n\n"
+            "Saved settings and the selected constituency will be kept.",
         )
         if answer == QMessageBox.StandardButton.Yes:
             self.store.reset_demo_data()

@@ -58,6 +58,7 @@ class BallotReading:
 
     ocr: OcrResult
     location: LocationMatch
+    supervisor: object | None = None
 
 
 class OcrWorker(QThread):

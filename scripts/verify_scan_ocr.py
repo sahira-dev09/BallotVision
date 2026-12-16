@@ -12,7 +12,6 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QFont, QFontDatabase, QImage, QPainter
 from PySide6.QtWidgets import QApplication, QLabel, QPushButton
 
-from app.core.constants import USER_NAME
 from app.core.store import REASON_AWAITING, REASON_LOCATION, REASON_OCR_FAILED, Store, reason_for_reading
 from app.services.candidate_match import MISMATCH_REASON
 from app.pages.review_page import DECISIONS, ReviewPage
@@ -267,17 +266,14 @@ def main() -> None:
         assert queued[0]["status"] == "Pending Review"
 
         target = next(item for item in store.data["flagged"] if item.get("source_file") == "kedah-ballot.png")
-        store.submit_review(target["id"], "Confirm Detected Mark", "no mark on the image")
-        assert target["status"] == "Reviewed"
-        assert target["decision"] == "Confirm Detected Mark"
+        pending_before = store.data["stats"]["pending_reviews"]
+        valid_before = store.data["stats"]["valid"]
+        assert not store.submit_review(target["id"], "Confirm Detected Mark", "no mark on the image")
+        assert target["status"] == "Pending Review"
+        assert target.get("decision") is None
         assert target["detected"] == ""
-        record = target["review_record"]
-        assert record["ballot_id"] == target["id"]
-        assert record["image_ref"] == str(kedah)
-        assert record["decision"] == "Confirm Detected Mark"
-        assert record["review_reason"] == target["reason"]
-        assert record["officer"] == USER_NAME
-        assert record["timestamp"]
+        assert store.data["stats"]["pending_reviews"] == pending_before
+        assert store.data["stats"]["valid"] == valid_before
         fresh = Store()
         assert target["id"] not in {item["id"] for item in fresh.data["flagged"]}
         assert _votes(store) == votes_before
@@ -288,8 +284,11 @@ def main() -> None:
         third = next(item for item in store.data["flagged"] if item.get("source_file") == "johor-ballot.png" and item["status"] == "Pending Review")
         third["detected"] = "Ghost Person"
         votes_with_unknown = _votes(store)
+        pending_before = store.data["stats"]["pending_reviews"]
         store.submit_review(third["id"], "Send for Further Review", "check the location")
         assert third["decision"] == "Send for Further Review"
+        assert third["status"] == "Pending Review"
+        assert store.data["stats"]["pending_reviews"] == pending_before
         assert third["detected"] == "Ghost Person"
         assert third["candidate_mismatch"] is True
         assert "not in the registered candidate list" in third["mismatch_reason"]

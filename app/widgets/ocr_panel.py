@@ -26,6 +26,7 @@ from app.services.mark_recognition import (
     adjudicate,
 )
 from app.services.ocr_service import BallotReading
+from app.services.supervisor_ballot import supervisor_fields
 from app.widgets.components import StatusBadge
 
 NOT_DETECTED_LABEL = "Not Detected"
@@ -103,6 +104,8 @@ def fields_from_reading(reading: BallotReading, *, source_path: str = "") -> dic
 
 def fields_from_inspection(reading: BallotReading, mark: MarkResult, *, source_path: str = "") -> dict:
     """Location fields and mark fields stay independent."""
+    if reading.supervisor is not None:
+        return supervisor_fields(reading.supervisor, source_path=source_path)
     fields = fields_from_reading(reading, source_path=source_path)
     fields["mark_status"] = mark.status
     fields["mark_confidence"] = mark.confidence
@@ -178,6 +181,10 @@ class OcrDetailPanel(QWidget):
         self.detection_diagnosis = QLabel("")
         self.detection_diagnosis.setObjectName("detectionDiagnosis")
         self.detection_diagnosis.setWordWrap(True)
+        self.supervisor_details = QLabel("")
+        self.supervisor_details.setObjectName("supervisorBallotDetails")
+        self.supervisor_details.setWordWrap(True)
+        self.supervisor_details.setVisible(False)
         layout.addWidget(negeri_caption)
         layout.addWidget(self.detected_negeri)
         layout.addWidget(dun_caption)
@@ -186,6 +193,7 @@ class OcrDetailPanel(QWidget):
         layout.addWidget(self.detected_candidate)
         layout.addWidget(self.detection_reason)
         layout.addWidget(self.detection_diagnosis)
+        layout.addWidget(self.supervisor_details)
 
         location_caption = QLabel("Location confidence")
         location_caption.setObjectName("fieldCaption")
@@ -223,6 +231,43 @@ class OcrDetailPanel(QWidget):
         return fields
 
     def _show_match(self, fields: dict) -> None:
+        if fields.get("ballot_profile") == "supervisor_three_row":
+            rows = fields.get("candidate_rows") or []
+            row_lines = [
+                f"Row {row['row_position']}: {row['text'] or 'Unreadable'} "
+                f"({row['confidence']:.1f}% OCR)"
+                if isinstance(row.get("confidence"), (int, float))
+                else f"Row {row['row_position']}: {row['text'] or 'Unreadable'} (confidence unavailable)"
+                for row in rows
+            ]
+            election = fields.get("identified_election_id") or "Unresolved"
+            negeri = fields.get("identified_negeri_code") or "Unresolved"
+            dun = fields.get("identified_dun_code") or "Unresolved"
+            status = fields.get("slate_match_status") or "unresolved"
+            reason = fields.get("supervisor_review_reason") or fields.get("slate_match_reason") or ""
+            self.detected_negeri.setText(f"{negeri} (DEMO)" if negeri != "Unresolved" else negeri)
+            self.detected_dun.setText(f"{dun} (DEMO)" if dun != "Unresolved" else dun)
+            self.detected_candidate.setText(
+                fields.get("supervisor_candidate_name") or NOT_DETECTED_LABEL
+            )
+            self.detection_reason.setText(
+                f"Automatically identified election: {election} · Slate: {status}"
+            )
+            self.detection_diagnosis.setText(reason)
+            self.supervisor_details.setText("\n".join(row_lines))
+            self.supervisor_details.setVisible(True)
+            self.match_badge.set_kind(
+                "warning" if fields.get("supervisor_review_required") else "success",
+                "Manual Review Required"
+                if fields.get("supervisor_review_required")
+                else "DEMO Slate Matched",
+            )
+            mark_status = fields.get("mark_confidence") or MARK_NOT_DETECTED
+            mark_kind = {"High confidence": "success", "Low confidence": "warning"}.get(mark_status, "neutral")
+            self.mark_badge.set_kind(mark_kind, _BADGE_TEXT.get(mark_status, "Not Detected"))
+            return
+        self.supervisor_details.clear()
+        self.supervisor_details.setVisible(False)
         status = fields.get("match_status") or NOT_DETECTED
         kind = {"High confidence": "success", "Low confidence": "warning"}.get(status, "neutral")
         self.match_badge.set_kind(kind, _BADGE_TEXT.get(status, "Not Detected"))

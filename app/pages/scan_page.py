@@ -5,7 +5,7 @@ import time
 from pathlib import Path
 
 from PySide6.QtCore import QSize, QThread, QTimer, Qt, Signal
-from PySide6.QtGui import QColor, QPixmap
+from PySide6.QtGui import QColor, QImage, QPixmap
 from PySide6.QtWidgets import (
     QDialog,
     QFileDialog,
@@ -34,6 +34,8 @@ from app.services.ocr_service import (
     install_ocr_process_tracking,
     read_ballot_image,
 )
+from app.services.ballot_profiles import detect_supervisor_profile
+from app.services.supervisor_ballot import inspect_supervisor_ballot, supervisor_reading
 from app.services.thread_cleanup import (
     is_shutting_down,
     register_shutdown_hook,
@@ -66,6 +68,17 @@ class InspectWorker(QThread):
         deadline = time.monotonic() + INSPECTION_LIMIT_SECONDS
         with _INSPECT_LOCK:
             if self.isInterruptionRequested():
+                return
+            image = QImage(self.image_path)
+            is_supervisor_profile, _, _ = detect_supervisor_profile(image)
+            if is_supervisor_profile:
+                supervisor_inspection = inspect_supervisor_ballot(
+                    self.image_path,
+                    deadline=deadline,
+                )
+                if self.isInterruptionRequested():
+                    return
+                self.completed.emit(supervisor_reading(supervisor_inspection))
                 return
             reading = read_ballot_image(self.image_path, deadline=deadline)
             if self.isInterruptionRequested():
@@ -252,7 +265,23 @@ class ImportBallotDialog(QDialog):
             self._outcome = "failed"
             self.process_btn.setEnabled(False)
             return
-        self.store.add_imported([self.image_path])
+        if self.inspection_fields is None:
+            self._outcome = "waiting"
+            self.process_btn.setEnabled(False)
+            self.status.setText("Waiting for OCR, candidate-slate matching, and mark inspection to finish.")
+            return
+        self._begin_processing()
+
+    def _begin_processing(self) -> None:
+        if self.inspection_fields is None or self._outcome == "completed":
+            return
+        scope = (
+            "supervisor_demo"
+            if self.inspection_fields.get("ballot_profile") == "supervisor_three_row"
+            else "legacy"
+        )
+        self.store.add_imported([self.image_path], scope=scope)
+        self._outcome = "processing"
         self._progress = 0
         self.progress.setValue(0)
         self.process_btn.setEnabled(False)
@@ -282,7 +311,7 @@ class ImportBallotDialog(QDialog):
             result = self.store.complete_import_processing(
                 1,
                 source_paths=[self.image_path],
-                reading=self.ocr_panel.snapshot(),
+                reading=self.inspection_fields,
             )
             if result == "counted":
                 self.status.setText(COUNTED_RESULT)
@@ -295,6 +324,12 @@ class ImportBallotDialog(QDialog):
             self.cancel_btn.setText("Close")
 
     def _cancel(self) -> None:
+        if self._outcome == "waiting":
+            self._closed = True
+            self._outcome = "cancelled"
+            self.status.setText("Cancelled while waiting for inspection. No ballot was added.")
+            self.reject()
+            return
         if self.timer.isActive():
             self.timer.stop()
             self._outcome = "cancelled"
@@ -338,6 +373,8 @@ class ImportBallotDialog(QDialog):
         elif self._outcome == "completed":
             _store_late_reading(self.store, self.image_path, payload)
         self.inspection_ready.emit(fields)
+        if self._outcome == "waiting":
+            self._begin_processing()
 
     def closeEvent(self, event) -> None:  # noqa: N802
         self._closed = True
@@ -720,9 +757,15 @@ class ScanPage(QWidget):
                 "Failed",
                 "Cannot process. Demo Processing Mode is off, so this image was not added to the review queue.",
             )
+        scope = (
+            "supervisor_demo"
+            if reading_fields and reading_fields.get("ballot_profile") == "supervisor_three_row"
+            else "legacy"
+        )
+        self.store.set_data_scope(scope)
         before = int(self.store.data["stats"].get("pending_reviews", 0))
         try:
-            self.store.add_imported([str(file_path)], notify=False)
+            self.store.add_imported([str(file_path)], notify=False, scope=scope)
             result = self.store.complete_import_processing(
                 1,
                 source_paths=[str(file_path)],

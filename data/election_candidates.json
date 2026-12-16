@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "dataset_type": "DEMO",
+  "description": "Fictional candidate and constituency assignments for demonstration only. This is not SPR election data.",
+  "records": [
+    {
+      "candidate_id": "DEMO-CAND-001",
+      "election_id": "DEMO-ELECTION-001",
+      "official_name": "Muhammad Hafidzin bin Mohamad",
+      "negeri_code": "DEMO-NEGERI-01",
+      "dun_code": "DEMO-DUN-01",
+      "ballot_position": 1
+    },
+    {
+      "candidate_id": "DEMO-CAND-002",
+      "election_id": "DEMO-ELECTION-001",
+      "official_name": "Muhammad Ruzaiman bin Badrul Zaman",
+      "negeri_code": "DEMO-NEGERI-01",
+      "dun_code": "DEMO-DUN-01",
+      "ballot_position": 2
+    },
+    {
+      "candidate_id": "DEMO-CAND-003",
+      "election_id": "DEMO-ELECTION-001",
+      "official_name": "Muhammad Haziq bin Rohaizan",
+      "negeri_code": "DEMO-NEGERI-01",
+      "dun_code": "DEMO-DUN-01",
+      "ballot_position": 3
+    }
+  ]
+}

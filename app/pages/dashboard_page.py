@@ -35,13 +35,22 @@ class DashboardPage(QWidget):
         self.location = LocationBar()
         self.location.location_changed.connect(self.store.set_demo_location)
         self.root.addWidget(self.location)
+        scope_row = QHBoxLayout()
+        self.scope_label = QLabel("Selected constituency data")
+        self.scope_label.setObjectName("mutedLabel")
+        self.scope_switch = QPushButton("Return to selected constituency")
+        self.scope_switch.setObjectName("ghostButton")
+        self.scope_switch.clicked.connect(lambda: self.store.set_data_scope("legacy"))
+        scope_row.addWidget(self.scope_label, 1)
+        scope_row.addWidget(self.scope_switch)
+        self.root.addLayout(scope_row)
         self.metrics = self._build_metrics()
         self.root.addWidget(self.metrics)
         self.root.addWidget(self._build_action_row())
         self.candidate_card = Card()
         header = QHBoxLayout()
         header.addWidget(
-            SectionTitle("Candidate vote overview", "Same unofficial totals as Vote Results"),
+            SectionTitle("Candidate vote overview"),
             1,
         )
         self.results_link = QPushButton("Open full results")
@@ -49,6 +58,10 @@ class DashboardPage(QWidget):
         self.results_link.clicked.connect(lambda: self.navigate.emit("results"))
         header.addWidget(self.results_link, 0, Qt.AlignmentFlag.AlignRight)
         self.candidate_card.layout.addLayout(header)
+        self.candidate_scope = QLabel()
+        self.candidate_scope.setObjectName("mutedLabel")
+        self.candidate_scope.setWordWrap(True)
+        self.candidate_card.layout.addWidget(self.candidate_scope)
         self.candidate_list = CandidateList()
         self.candidate_card.layout.addWidget(self.candidate_list)
         self.root.addWidget(self.candidate_card)
@@ -71,9 +84,9 @@ class DashboardPage(QWidget):
         stats_row = QGridLayout(wrap)
         stats_row.setContentsMargins(0, 0, 0, 0)
         stats_row.setHorizontalSpacing(10)
-        self.card_total = StatCard("Ballots counted", "0", icon="layers", icon_color="#22D3EE")
-        self.card_valid = StatCard("Valid votes", "0", icon="shield", icon_color="#34D399")
-        self.card_flagged = StatCard("Need review", "0", icon="alert", icon_color="#FBBF24")
+        self.card_total = StatCard("Ledger ballots", "0", icon="layers", icon_color="#22D3EE")
+        self.card_valid = StatCard("Ledger valid votes", "0", icon="shield", icon_color="#34D399")
+        self.card_flagged = StatCard("Ledger pending", "0", icon="alert", icon_color="#FBBF24")
         for column, card in enumerate((self.card_total, self.card_valid, self.card_flagged)):
             card.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
             stats_row.addWidget(card, 0, column)
@@ -105,9 +118,11 @@ class DashboardPage(QWidget):
         charts = QHBoxLayout()
         charts.setSpacing(10)
         self.activity_card = Card()
-        self.activity_card.layout.addWidget(
-            SectionTitle("Ballots processed by hour", "Demonstration activity for this constituency")
-        )
+        self.activity_card.layout.addWidget(SectionTitle("Activity overview"))
+        self.activity_scope = QLabel()
+        self.activity_scope.setObjectName("mutedLabel")
+        self.activity_scope.setWordWrap(True)
+        self.activity_card.layout.addWidget(self.activity_scope)
         self.activity_holder = QVBoxLayout()
         self.activity_card.layout.addLayout(self.activity_holder, 1)
         self.events_card = Card()
@@ -146,9 +161,18 @@ class DashboardPage(QWidget):
 
     def refresh(self) -> None:
         election = self.store.data["election"]
-        self.location.apply_election(election)
+        supervisor_scope = self.store.data.get("active_data_scope") == "supervisor_demo"
+        self.location.setVisible(not supervisor_scope)
+        self.scope_label.setVisible(supervisor_scope)
+        self.scope_switch.setVisible(supervisor_scope)
+        if supervisor_scope:
+            self.scope_label.setText(
+                "DEMO ELECTION · Automatically identified from the complete candidate slate · Not official SPR data"
+            )
+        else:
+            self.location.apply_election(election)
         kind = election.get("data_kind", "none")
-        has_data = kind in {"prototype_demo", "imported_session"}
+        has_data = supervisor_scope or kind in {"prototype_demo", "imported_session"}
         self.metrics.setVisible(has_data)
         self.candidate_card.setVisible(has_data)
         self.activity_card.setVisible(has_data)
@@ -166,30 +190,53 @@ class DashboardPage(QWidget):
 
         self.secondary_action.setVisible(True)
         stats = self.store.data["stats"]
+        aggregate_demo = self.store.data.get("aggregate_demo")
         total = max(1, stats["total_processed"])
         pending = stats["pending_reviews"]
         self.card_total.set_value(format_number(stats["total_processed"]))
-        self.card_total.set_hint(f"{election.get('batch')} · {election.get('dun')}")
+        scope_name = (
+            "DEMO-DUN-01 (fictional)"
+            if supervisor_scope
+            else election.get("dun")
+        )
+        self.card_total.set_hint(f"Individual ballot ledger · {scope_name}")
         self.card_valid.set_value(format_number(stats["valid"]))
-        self.card_valid.set_hint(f"{format_percent(stats['valid'] / total * 100)} of counted ballots")
+        self.card_valid.set_hint(f"{format_percent(stats['valid'] / total * 100)} of ledger ballots")
         self.card_flagged.set_value(format_number(pending))
-        self.card_flagged.set_hint("Officer verification still required")
+        self.card_flagged.set_hint("Pending records in the individual ledger")
         if pending:
             self.status_note.setText(
-                f"{pending} ballot(s) need a decision before results can be treated as complete for {election.get('dun')}."
+                f"{pending} ballot(s) need a decision before results can be treated as complete for {scope_name}."
             )
             self.primary_action.setText(f"Review {pending} flagged ballot(s)")
             self._primary_target = "review"
             self.secondary_action.setText("Import image")
         else:
-            self.status_note.setText(f"No flagged ballots waiting for {election.get('dun')}.")
+            self.status_note.setText(f"No flagged ballots waiting for {scope_name}.")
             self.primary_action.setText("Open vote results")
             self._primary_target = "results"
             self.secondary_action.setText("Import image")
 
-        records = self.store.data["candidates"]
-        self.candidate_list.set_records(records, stats["valid"], limit=3, compact=True)
-        self._replace_chart(self.activity_holder, activity_chart(self.store.data["activity"]))
+        if aggregate_demo:
+            records = aggregate_demo["candidates"]
+            candidate_total = aggregate_demo["stats"]["valid"]
+            activity = aggregate_demo["activity"]
+            self.candidate_scope.setText(aggregate_demo["label"])
+            self.activity_scope.setText(
+                "Illustrative aggregate activity; separate from the individual ballot ledger."
+            )
+        else:
+            records = self.store.data["candidates"]
+            candidate_total = stats["valid"]
+            activity = self.store.data["activity"]
+            self.candidate_scope.setText(
+                "DEMO candidate totals from vote records; not official SPR data."
+                if supervisor_scope
+                else "Candidate totals derived from this location's individual vote records."
+            )
+            self.activity_scope.setText("Activity associated with this ballot processing session.")
+        self.candidate_list.set_records(records, candidate_total, limit=3, compact=True)
+        self._replace_chart(self.activity_holder, activity_chart(activity))
         events = self.store.data.get("processing_events", [])[:6]
         self.events_table.setVisible(bool(events))
         self.events_empty.setVisible(not events)

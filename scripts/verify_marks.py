@@ -270,6 +270,7 @@ def main() -> None:
         assert low_fields["suggested_negeri"] == ""
         store = Store()
         before = _votes(store)
+        records_before = len(store.data["location_sessions"]["Johor|N.01"]["vote_records"])
         assert store.complete_import_processing(1, source_paths=[str(paths["low"])], notify=False, reading=low_fields) == "review"
         assert _votes(store) == before
         assert store.data["flagged"][0]["reason"] == REASON_LOCATION
@@ -294,7 +295,7 @@ def main() -> None:
         assert record["timestamp"]
         assert store.complete_import_processing(1, source_paths=[str(paths["a"])], notify=False, reading=fields) == "duplicate"
         assert _votes(store) == after
-        assert len(store.data["location_sessions"]["Johor|N.01"]["vote_records"]) == 1
+        assert len(store.data["location_sessions"]["Johor|N.01"]["vote_records"]) == records_before + 1
         assert str(paths["a"]) not in {item.get("source_path") for item in store.data["flagged"]}
 
     print("mark checks ok")

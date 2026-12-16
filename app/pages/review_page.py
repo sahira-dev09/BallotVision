@@ -117,6 +117,15 @@ class ReviewPage(QScrollArea):
         self.location = LocationBar()
         self.location.location_changed.connect(self.store.set_demo_location)
         root.addWidget(self.location)
+        scope_row = QHBoxLayout()
+        self.scope_label = QLabel("")
+        self.scope_label.setObjectName("mutedLabel")
+        self.scope_switch = QPushButton("Return to selected constituency")
+        self.scope_switch.setObjectName("ghostButton")
+        self.scope_switch.clicked.connect(lambda: self.store.set_data_scope("legacy"))
+        scope_row.addWidget(self.scope_label, 1)
+        scope_row.addWidget(self.scope_switch)
+        root.addLayout(scope_row)
 
         self.workspace = QWidget()
         columns = QHBoxLayout(self.workspace)
@@ -251,6 +260,11 @@ class ReviewPage(QScrollArea):
         self.candidate_check.setObjectName("candidateCheck")
         self.candidate_check.setWordWrap(True)
         card.layout.addWidget(self.candidate_check)
+        self.supervisor_evidence = QLabel("")
+        self.supervisor_evidence.setObjectName("supervisorBallotEvidence")
+        self.supervisor_evidence.setWordWrap(True)
+        self.supervisor_evidence.setVisible(False)
+        card.layout.addWidget(self.supervisor_evidence)
 
         decision_caption = QLabel("Decision")
         decision_caption.setObjectName("fieldCaption")
@@ -304,11 +318,25 @@ class ReviewPage(QScrollArea):
 
     def refresh(self) -> None:
         election = self.store.data.get("election", {})
-        self.location.apply_election(election)
+        supervisor_scope = self.store.data.get("active_data_scope") == "supervisor_demo"
+        self.location.setVisible(not supervisor_scope)
+        self.scope_label.setVisible(supervisor_scope)
+        self.scope_switch.setVisible(supervisor_scope)
+        if supervisor_scope:
+            self.scope_label.setText(
+                "DEMO ELECTION · DEMO-NEGERI-01 / DEMO-DUN-01 · Fictional assignments only"
+            )
+        else:
+            self.location.apply_election(election)
         flagged = self.store.data["flagged"]
         pending = sum(1 for item in flagged if item["status"] == "Pending Review")
         self.queue_heading.setText(f"Flagged ballots · {pending} pending")
-        self.queue_sub.setText(f"{election.get('dun') or 'This constituency'} · {len(flagged)} in queue")
+        queue_scope = (
+            "DEMO-DUN-01 (fictional)"
+            if supervisor_scope
+            else election.get("dun") or "This constituency"
+        )
+        self.queue_sub.setText(f"{queue_scope} · {len(flagged)} in queue")
         self.empty_cta.setVisible(not flagged)
         self.workspace.setVisible(bool(flagged))
         rows = self._filtered()
@@ -348,17 +376,64 @@ class ReviewPage(QScrollArea):
             self.mark_confidence.set_kind("neutral", "Not recorded")
             self.status_badge.set_kind("neutral", "No selection")
             self.notes.clear()
+            self.supervisor_evidence.clear()
+            self.supervisor_evidence.setVisible(False)
             return
         self.meta_id.setText(ballot["id"])
+        if ballot.get("ballot_profile") == "supervisor_three_row":
+            negeri = ballot.get("identified_negeri_code") or "Unresolved"
+            dun = ballot.get("identified_dun_code") or "Unresolved"
+            self.review_negeri.setText(f"{negeri} (DEMO)" if negeri != "Unresolved" else negeri)
+            self.review_dun.setText(f"{dun} (DEMO)" if dun != "Unresolved" else dun)
+            row_confidences = [
+                row.get("confidence")
+                for row in ballot.get("candidate_rows") or []
+                if isinstance(row.get("confidence"), (int, float))
+            ]
+            all_rows_confident = len(row_confidences) == 3 and all(
+                confidence >= 85 for confidence in row_confidences
+            )
+            self.confidence.set_kind(
+                "success" if all_rows_confident else "warning",
+                "High Confidence" if all_rows_confident else "Low Confidence",
+            )
+            self.mark_confidence.set_kind(*_confidence_kind(ballot.get("mark_confidence") or ""))
+            row_evidence = []
+            for row in ballot.get("candidate_rows") or []:
+                confidence = row.get("confidence")
+                confidence_text = (
+                    f"{confidence:.1f}%" if isinstance(confidence, (int, float))
+                    else "unavailable"
+                )
+                row_evidence.append(
+                    f"Row {row.get('row_position')}: {row.get('text') or 'Unreadable'} "
+                    f"({confidence_text} OCR)"
+                )
+            election_id = ballot.get("identified_election_id") or "Unresolved"
+            reason = ballot.get("supervisor_review_reason") or ballot.get("slate_match_reason") or ""
+            self.supervisor_evidence.setText(
+                "\n".join(
+                    [
+                        f"Automatically identified election: {election_id} (DEMO)",
+                        f"Complete-slate match: {ballot.get('slate_match_status') or 'unresolved'}",
+                        *row_evidence,
+                        f"Matching/inspection result: {reason or 'Complete slate and mark verified.'}",
+                    ]
+                )
+            )
+            self.supervisor_evidence.setVisible(True)
+        else:
+            self.supervisor_evidence.clear()
+            self.supervisor_evidence.setVisible(False)
         negeri = (ballot.get("suggested_negeri") or "").strip()
         dun = f"{ballot.get('suggested_dun_code') or ''} {ballot.get('suggested_dun_name') or ''}".strip()
         has_reading = bool(ballot.get("ocr_status") or ballot.get("source_path"))
-        if has_reading:
+        if has_reading and ballot.get("ballot_profile") != "supervisor_three_row":
             self.review_negeri.setText(negeri or "Location Not Detected")
             self.review_dun.setText(dun or "Location Not Detected")
             self.confidence.set_kind(*_confidence_kind(ballot.get("match_status") or ""))
             self.mark_confidence.set_kind(*_confidence_kind(ballot.get("mark_confidence") or ""))
-        else:
+        elif not has_reading:
             self.review_negeri.setText("Not recorded")
             self.review_dun.setText("Not recorded")
             self.confidence.set_kind("neutral", "Not recorded")
@@ -438,7 +513,8 @@ class ReviewPage(QScrollArea):
             if dialog.exec() != QDialog.DialogCode.Accepted:
                 return
         submitted = self.selected_id
-        self.store.submit_review(submitted, decision, self.notes.toPlainText().strip())
+        if not self.store.submit_review(submitted, decision, self.notes.toPlainText().strip()):
+            return
         nxt = self._next_pending_id(submitted)
         if nxt:
             self.filter_name = "Pending Review"

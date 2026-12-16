@@ -188,6 +188,12 @@ class AuditPage(QScrollArea):
                     f"Action: {event['action']}",
                     f"Type: {event['type']}",
                     f"Related: {event['related']}",
+                    "Data scope: "
+                    + (
+                        "Supervisor DEMO"
+                        if event.get("data_scope") == "supervisor_demo"
+                        else "Selected constituency"
+                    ),
                     f"Status: {event['status']}",
                     "",
                     event["detail"],

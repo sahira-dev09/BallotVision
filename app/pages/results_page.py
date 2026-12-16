@@ -32,12 +32,17 @@ class ResultsPage(QWidget):
         self.root.setContentsMargins(24, 8, 24, 10)
         self.root.setSpacing(6)
 
-        self.root.addWidget(
-            NoticeBar(
-                "Unofficial demonstration results. Percentages use valid votes. This is not an SPR return.",
-                "error",
-            )
-        )
+        self.scope_notice = NoticeBar("", "error")
+        self.root.addWidget(self.scope_notice)
+        scope_row = QHBoxLayout()
+        self.scope_label = QLabel("")
+        self.scope_label.setObjectName("mutedLabel")
+        self.scope_switch = QPushButton("Return to selected constituency")
+        self.scope_switch.setObjectName("ghostButton")
+        self.scope_switch.clicked.connect(lambda: self.store.set_data_scope("legacy"))
+        scope_row.addWidget(self.scope_label, 1)
+        scope_row.addWidget(self.scope_switch)
+        self.root.addLayout(scope_row)
         self.location = LocationBar()
         self.location.location_changed.connect(self.store.set_demo_location)
         self.root.addWidget(self.location)
@@ -60,7 +65,7 @@ class ResultsPage(QWidget):
         stats.setContentsMargins(0, 0, 0, 0)
         stats.setHorizontalSpacing(6)
         stats.setVerticalSpacing(0)
-        self.total = StatCard("Ballots counted", "0", "This constituency only", icon="layers")
+        self.total = StatCard("Scope total", "0", "This constituency only", icon="layers")
         self.valid = StatCard("Valid votes", "0", "Used for percentages", icon="shield", icon_color="#34D399")
         self.rejected = StatCard("Rejected", "0", "Not in percentages", icon="alert", icon_color="#FB7185")
         self.candidate_count = StatCard("Candidates", "0", "Fictional demo roster", icon="about")
@@ -134,24 +139,65 @@ class ResultsPage(QWidget):
 
     def refresh(self) -> None:
         election = self.store.data.get("election", {})
-        self.location.apply_election(election)
+        supervisor_scope = self.store.data.get("active_data_scope") == "supervisor_demo"
+        self.location.setVisible(not supervisor_scope)
+        self.scope_label.setVisible(supervisor_scope)
+        self.scope_switch.setVisible(supervisor_scope)
+        if supervisor_scope:
+            self.scope_label.setText(
+                "DEMO ELECTION · DEMO-NEGERI-01 / DEMO-DUN-01 · Fictional assignments only"
+            )
+        else:
+            self.location.apply_election(election)
         kind = election.get("data_kind", "none")
-        has_data = kind in {"prototype_demo", "imported_session"}
+        has_data = supervisor_scope or kind in {"prototype_demo", "imported_session"}
         self.empty.setVisible(not has_data)
         self.content.setVisible(has_data)
         if not has_data:
             return
         stats = self.store.data["stats"]
-        records = sort_candidates(self.store.data["candidates"])
-        valid = stats["valid"]
+        aggregate_demo = self.store.data.get("aggregate_demo")
         pending = stats["pending_reviews"]
-        self.total.set_value(format_number(stats["total_processed"]))
+        if aggregate_demo:
+            result_stats = aggregate_demo["stats"]
+            records = sort_candidates(aggregate_demo["candidates"])
+            total = result_stats["aggregate_total"]
+            valid = result_stats["valid"]
+            rejected = result_stats["rejected"]
+            notice = aggregate_demo["label"] + " Percentages use aggregate valid votes; this is not an SPR return."
+            self.total.set_hint("Illustrative aggregate sum; not an individual ballot count")
+            self.valid.set_hint("Illustrative aggregate only")
+            self.rejected.set_hint("Illustrative aggregate only")
+            leader = leading_record(records)
+        else:
+            records = sort_candidates(self.store.data["candidates"])
+            total = stats["total_processed"]
+            valid = stats["valid"]
+            rejected = stats["rejected"]
+            notice = (
+                "DEMO individual ballot ledger results. Percentages use validated DEMO vote records; "
+                "these fictional assignments are not SPR data."
+                if supervisor_scope
+                else "Individual ballot ledger results. Percentages use vote records; "
+                "this is not an SPR return."
+            )
+            self.total.set_hint(
+                "Distinct supervisor DEMO ballot records"
+                if supervisor_scope
+                else "Distinct ballot records in this constituency"
+            )
+            self.valid.set_hint("Derived from individual vote records")
+            self.rejected.set_hint("Rejected ballot records")
+            leader = leading_record(records) if pending == 0 else None
+        notice_label = self.scope_notice.findChild(QLabel, "noticeText")
+        if notice_label:
+            notice_label.setText(notice)
+        self.total.set_value(format_number(total))
         self.valid.set_value(format_number(valid))
-        self.rejected.set_value(format_number(stats["rejected"]))
+        self.rejected.set_value(format_number(rejected))
         self.candidate_count.set_value(str(len(records)))
         self.review_row.setVisible(pending > 0)
         self.review_action.setText(f"Review {pending} flagged ballot(s)")
-        leader = leading_record(records) if pending == 0 else None
         if leader:
             share = leader["vote_count"] / valid * 100 if valid else 0
             self.leader.set_value(leader["candidate_name"])
@@ -176,6 +222,15 @@ class ResultsPage(QWidget):
             return
         data = dict(self.store.data)
         data["candidates"] = sort_candidates(self.store.data["candidates"])
+        if self.store.data.get("active_data_scope") == "supervisor_demo":
+            data["aggregate_demo"] = None
+            data["election"] = {
+                "name": "Supervisor-approved DEMO Election",
+                "negeri": "DEMO-NEGERI-01",
+                "dun": "DEMO-DUN-01",
+                "dun_code": "DEMO-DUN-01",
+                "data_kind": "supervisor_demo",
+            }
         export_results_csv(path, data)
         self.store.record_export("results CSV", path)
 
@@ -190,5 +245,14 @@ class ResultsPage(QWidget):
             return
         data = dict(self.store.data)
         data["candidates"] = sort_candidates(self.store.data["candidates"])
+        if self.store.data.get("active_data_scope") == "supervisor_demo":
+            data["aggregate_demo"] = None
+            data["election"] = {
+                "name": "Supervisor-approved DEMO Election",
+                "negeri": "DEMO-NEGERI-01",
+                "dun": "DEMO-DUN-01",
+                "dun_code": "DEMO-DUN-01",
+                "data_kind": "supervisor_demo",
+            }
         export_results_summary(path, data)
         self.store.record_export("results summary", path)
