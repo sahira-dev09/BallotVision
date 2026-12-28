@@ -106,7 +106,7 @@ QLabel {
 
 #headerIndicators {
     background: transparent;
-    min-height: 36px;
+    min-height: 28px;
 }
 
 #demoChip {
@@ -115,8 +115,8 @@ QLabel {
     border: 1px solid rgba(251, 191, 36, 0.38);
     border-radius: 18px;
     padding: 0 16px;
-    min-height: 36px;
-    max-height: 36px;
+    min-height: 28px;
+    max-height: 28px;
     font-size: 11px;
     font-weight: 700;
     letter-spacing: 0.8px;
@@ -129,9 +129,9 @@ QLabel {
     padding: 0;
     margin: 0;
     min-width: 36px;
-    min-height: 36px;
+    min-height: 28px;
     max-width: 36px;
-    max-height: 36px;
+    max-height: 28px;
 }
 
 #infoButton:hover {
@@ -174,7 +174,7 @@ QLabel {
 #locationBar, #compactStatus, #nextActions {
     background: #151F32;
     border: 1px solid #29364B;
-    border-radius: 16px;
+    border-radius: 12px;
 }
 
 #locationMeta {
@@ -236,8 +236,8 @@ QLabel {
 
 #locationBar QComboBox#locationCombo,
 QComboBox#locationCombo {
-    min-height: 40px;
-    padding: 6px 36px 6px 14px;
+    min-height: 30px;
+    padding: 4px 36px 4px 10px;
     background: #1B2940;
     border: 1px solid #29364B;
     border-radius: 12px;
@@ -380,7 +380,7 @@ QComboBox#locationCombo QLineEdit {
 
 #toast {
     border-radius: 10px;
-    padding: 8px 12px;
+    padding: 4px 10px;
     font-size: 12px;
 }
 
@@ -392,7 +392,7 @@ QComboBox#locationCombo QLineEdit {
 #card, #statCard {
     background: #151F32;
     border: 1px solid #29364B;
-    border-radius: 16px;
+    border-radius: 12px;
 }
 
 #statValue {
@@ -421,7 +421,7 @@ QComboBox#locationCombo QLineEdit {
 #emptyState {
     background: #151F32;
     border: 1px dashed #29364B;
-    border-radius: 16px;
+    border-radius: 12px;
 }
 
 QFrame[notice="warning"] {
@@ -453,8 +453,8 @@ QLabel[badge="error"],
 QLabel[badge="info"],
 QLabel[badge="neutral"] {
     border-radius: 14px;
-    padding: 4px 12px;
-    min-height: 28px;
+    padding: 2px 10px;
+    min-height: 22px;
     font-size: 11px;
     font-weight: 700;
     letter-spacing: 0.4px;
@@ -495,8 +495,8 @@ QPushButton {
     color: #F1F5F9;
     border: 1px solid #29364B;
     border-radius: 12px;
-    padding: 8px 16px;
-    min-height: 36px;
+    padding: 4px 12px;
+    min-height: 28px;
     font-size: 13px;
     font-weight: 600;
 }
@@ -553,8 +553,8 @@ QLineEdit, QPlainTextEdit, QComboBox, QSpinBox {
     color: #F1F5F9;
     border: 1px solid #29364B;
     border-radius: 12px;
-    padding: 8px 12px;
-    min-height: 36px;
+    padding: 4px 10px;
+    min-height: 28px;
     selection-background-color: #22D3EE;
     selection-color: #0B1120;
 }
@@ -650,7 +650,7 @@ QHeaderView::section {
     color: #94A3B8;
     border: none;
     border-bottom: 1px solid #29364B;
-    padding: 10px 12px;
+    padding: 6px 10px;
     font-size: 11px;
     font-weight: 700;
     letter-spacing: 0.3px;
@@ -658,7 +658,7 @@ QHeaderView::section {
 }
 
 QTableWidget::item {
-    padding: 8px 12px;
+    padding: 4px 10px;
     border-bottom: 1px solid rgba(41, 54, 75, 0.7);
 }
 
@@ -671,7 +671,7 @@ QListWidget {
 }
 
 QListWidget::item {
-    padding: 10px;
+    padding: 6px;
     border-bottom: 1px solid #29364B;
 }
 
@@ -778,7 +778,7 @@ QMenu::item:selected {
 #dropZone {
     background: #151F32;
     border: 1px dashed #29364B;
-    border-radius: 16px;
+    border-radius: 12px;
 }
 
 #dropZone[active="true"] {
@@ -789,9 +789,9 @@ QMenu::item:selected {
 #previewFrame, #cameraPreview {
     background: #1B2940;
     border: 1px solid #29364B;
-    border-radius: 16px;
+    border-radius: 12px;
     color: #94A3B8;
-    padding: 12px;
+    padding: 6px;
 }
 
 #cameraPreview {
@@ -802,5 +802,5 @@ QMenu::item:selected {
 #detailPanel {
     background: #151F32;
     border: 1px solid #29364B;
-    border-radius: 16px;
+    border-radius: 12px;
 }

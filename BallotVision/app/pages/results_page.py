@@ -29,7 +29,7 @@ class ResultsPage(QWidget):
         self.store = store
         self.setObjectName("pageBody")
         self.root = QVBoxLayout(self)
-        self.root.setContentsMargins(24, 8, 24, 10)
+        self.root.setContentsMargins(12, 6, 12, 8)
         self.root.setSpacing(6)
 
         self.scope_notice = NoticeBar("", "error")
@@ -77,10 +77,33 @@ class ResultsPage(QWidget):
             stats.addWidget(card, 0, column)
         content.addWidget(self.stats_wrap)
 
+        self.provisional_card = Card()
+        self.provisional_card.layout.addWidget(
+            SectionTitle(
+                "AI Provisional Results",
+                "Physical DEMO only - not verified votes"
+            )
+        )
+
+        self.provisional_summary = QLabel("")
+        self.provisional_summary.setWordWrap(True)
+        self.provisional_card.layout.addWidget(
+            self.provisional_summary
+        )
+
+        self.provisional_candidates = QLabel("")
+        self.provisional_candidates.setWordWrap(True)
+        self.provisional_card.layout.addWidget(
+            self.provisional_candidates
+        )
+
+        content.addWidget(self.provisional_card)
+
+
         self.review_row = QWidget()
         actions = QHBoxLayout(self.review_row)
         actions.setContentsMargins(0, 0, 0, 0)
-        actions.setSpacing(8)
+        actions.setSpacing(6)
         self.review_action = QPushButton("Review remaining flags")
         self.review_action.clicked.connect(lambda: self.navigate.emit("review"))
         actions.addWidget(self.review_action, 0)
@@ -88,7 +111,7 @@ class ResultsPage(QWidget):
         content.addWidget(self.review_row)
 
         split = QHBoxLayout()
-        split.setSpacing(8)
+        split.setSpacing(6)
         list_card = Card()
         list_card.layout.setContentsMargins(10, 8, 10, 8)
         list_card.layout.setSpacing(4)
@@ -156,6 +179,30 @@ class ResultsPage(QWidget):
         if not has_data:
             return
         stats = self.store.data["stats"]
+
+        self.provisional_card.setVisible(supervisor_scope)
+
+        if supervisor_scope:
+            self.provisional_summary.setText(
+                f"AI-predicted valid: {stats.get('provisional_valid', 0)}"
+                f"  |  AI-predicted rejected: "
+                f"{stats.get('provisional_rejected', 0)}"
+            )
+
+            lines = []
+
+            for candidate in self.store.data["candidates"]:
+                name = candidate["candidate_name"]
+                votes = candidate.get("provisional_votes", 0)
+                lines.append(f"{name}: {votes}")
+
+            self.provisional_candidates.setText(
+                "\n".join(lines)
+            )
+        else:
+            self.provisional_summary.clear()
+            self.provisional_candidates.clear()
+
         aggregate_demo = self.store.data.get("aggregate_demo")
         pending = stats["pending_reviews"]
         if aggregate_demo:
@@ -208,8 +255,79 @@ class ResultsPage(QWidget):
         else:
             self.leader.set_value("Not declared")
             self.leader.set_hint("Incomplete or tied")
-        self.candidate_list.set_records(records, valid)
-        self._replace(self.bar_holder, candidate_bar_chart(records))
+        if supervisor_scope:
+            provisional_valid = stats.get("provisional_valid", 0)
+            provisional_rejected = stats.get("provisional_rejected", 0)
+            uncertain = stats.get("uncertain_pending", pending)
+            verification = stats.get("verification_pending", 0)
+
+            self.total.set_label("Total ballots")
+            self.total.set_hint("Fictional DEMO records")
+
+            self.valid.set_label("Provisional valid")
+            self.valid.set_value(format_number(provisional_valid))
+            self.valid.set_hint(f"Verified votes: {valid}")
+
+            self.rejected.set_label("Provisional rejected")
+            self.rejected.set_value(format_number(provisional_rejected))
+            self.rejected.set_hint(f"Verified rejected: {rejected}")
+
+            self.leader.set_label("Needs Review")
+            self.leader.set_value(str(uncertain))
+            self.leader.set_hint(
+                f"Awaiting AI verification: {verification}"
+            )
+
+            self.review_row.setVisible(pending > 0)
+
+            if uncertain > 0:
+                self.review_action.setText(
+                    f"Review {uncertain} uncertain ballot(s)"
+                )
+            else:
+                self.review_action.setText(
+                    f"Verify {verification} AI prediction(s)"
+                )
+
+            display_records = []
+
+            for candidate in self.store.data["candidates"]:
+                record = dict(candidate)
+                record["vote_count"] = int(
+                    candidate.get("provisional_votes", 0)
+                )
+                record["result_status"] = "none"
+                display_records.append(record)
+
+            display_records = sort_candidates(display_records)
+
+            provisional_valid = stats.get("provisional_valid", 0)
+
+            self.candidate_list.set_records(
+                display_records, provisional_valid
+            )
+
+            self._replace(
+                self.bar_holder,
+                candidate_bar_chart(display_records)
+            )
+
+            if notice_label:
+                notice_label.setText(
+                    "Fictional DEMO: candidate list and chart show "
+                    "unverified AI provisional tallies. "
+                    "Top statistics show provisional predictions with verified totals shown separately."
+                )
+        else:
+            self.total.set_label("Scope total")
+            self.valid.set_label("Valid votes")
+            self.rejected.set_label("Rejected")
+            self.leader.set_label("Leading")
+
+            self.candidate_list.set_records(records, valid)
+            self._replace(
+                self.bar_holder, candidate_bar_chart(records)
+            )
 
     def _export_csv(self) -> None:
         path, _filter = QFileDialog.getSaveFileName(

@@ -25,6 +25,7 @@ class RegisteredCandidate:
     negeri_code: str
     dun_code: str
     ballot_position: int
+    party: str = "Unknown"
 
     def __post_init__(self) -> None:
         for field_name in (
@@ -57,8 +58,10 @@ class RegisteredCandidate:
             raise CandidateRegistryError(
                 "Candidate record is missing required fields: " + ", ".join(missing) + "."
             )
-        return cls(**{field: value[field] for field in required})
-
+        return cls(
+            **{field: value[field] for field in required},
+            party=value.get("party", "Unknown")
+        )
 
 @dataclass(frozen=True)
 class CandidateSlate:

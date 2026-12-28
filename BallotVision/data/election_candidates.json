@@ -7,6 +7,7 @@
       "candidate_id": "DEMO-CAND-001",
       "election_id": "DEMO-ELECTION-001",
       "official_name": "Muhammad Hafidzin bin Mohamad",
+      "party": "Party A",
       "negeri_code": "DEMO-NEGERI-01",
       "dun_code": "DEMO-DUN-01",
       "ballot_position": 1
@@ -15,6 +16,7 @@
       "candidate_id": "DEMO-CAND-002",
       "election_id": "DEMO-ELECTION-001",
       "official_name": "Muhammad Ruzaiman bin Badrul Zaman",
+      "party": "Party B",
       "negeri_code": "DEMO-NEGERI-01",
       "dun_code": "DEMO-DUN-01",
       "ballot_position": 2
@@ -23,6 +25,7 @@
       "candidate_id": "DEMO-CAND-003",
       "election_id": "DEMO-ELECTION-001",
       "official_name": "Muhammad Haziq bin Rohaizan",
+      "party": "Party C",
       "negeri_code": "DEMO-NEGERI-01",
       "dun_code": "DEMO-DUN-01",
       "ballot_position": 3

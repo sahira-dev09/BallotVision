@@ -201,7 +201,7 @@ class CandidateBarChart(_ChartBase):
         values = [int(item.get("vote_count", item.get("votes", 0))) for item in self.candidates]
         max_votes = max(values) or 1
         top = 10
-        left = 148
+        left = 8
         right = self.width() - 64
         row_h = (self.height() - 20) / len(self.candidates)
         ordered = sorted(
@@ -215,20 +215,20 @@ class CandidateBarChart(_ChartBase):
             painter.setPen(TEXT)
             painter.setFont(QFont("Segoe UI", 9))
             painter.drawText(
-                QRectF(8, y, left - 18, row_h),
-                Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight,
+                QRectF(8, y, self.width() - 16, row_h * 0.45),
+                Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
                 item.get("candidate_name", item.get("name", "")),
             )
             bar_h = max(12, min(16, row_h - 22))
             bar_w = (votes / max_votes) * max(1, right - left)
-            rect = QRectF(left, y + (row_h - bar_h) / 2, bar_w, bar_h)
+            rect = QRectF(left, y + row_h * 0.50, bar_w, bar_h)
             path = QPainterPath()
             path.addRoundedRect(rect, 7, 7)
             painter.fillPath(path, color)
             painter.setPen(MUTED)
             painter.setFont(QFont("Segoe UI", 9))
             painter.drawText(
-                QRectF(rect.right() + 8, y, 56, row_h),
+                QRectF(rect.right() + 8, rect.y(), 56, bar_h),
                 Qt.AlignmentFlag.AlignVCenter,
                 f"{votes:,}",
             )

@@ -8,6 +8,7 @@ from PySide6.QtWidgets import (
     QButtonGroup,
     QDialog,
     QFrame,
+    QGridLayout,
     QHBoxLayout,
     QHeaderView,
     QLabel,
@@ -103,14 +104,14 @@ class ReviewPage(QScrollArea):
         body.setObjectName("pageBody")
         self.setWidget(body)
         root = QVBoxLayout(body)
-        root.setContentsMargins(24, 12, 24, 16)
-        root.setSpacing(10)
+        root.setContentsMargins(12, 6, 12, 8)
+        root.setSpacing(6)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
 
         root.addWidget(
             NoticeBar(
-                "This queue is for ballots that were not counted automatically. "
-                "A submitted decision is kept for this session only.",
+                "AI predictions require human verification. "
+                "Review decisions are kept for this session only.",
                 "info",
             )
         )
@@ -130,7 +131,7 @@ class ReviewPage(QScrollArea):
         self.workspace = QWidget()
         columns = QHBoxLayout(self.workspace)
         columns.setContentsMargins(0, 0, 0, 0)
-        columns.setSpacing(12)
+        columns.setSpacing(6)
         columns.addWidget(self._build_queue(), 5)
         columns.addWidget(self._build_detail(), 7)
         root.addWidget(self.workspace, 1)
@@ -162,6 +163,7 @@ class ReviewPage(QScrollArea):
         card.layout.addWidget(self.queue_heading)
         card.layout.addWidget(self.queue_sub)
         self.search = QLineEdit()
+        self.search.setFixedHeight(34)
         self.search.setPlaceholderText("Search ballot ID or reason")
         self.search.textChanged.connect(self.refresh)
         card.layout.addWidget(self.search)
@@ -170,9 +172,29 @@ class ReviewPage(QScrollArea):
         self.filter_group = QButtonGroup(self)
         self.filter_group.setExclusive(True)
         self.filter_buttons = {}
-        for name in ("Pending Review", "Reviewed", "All"):
+        for name in ("Pending Review", "AI Verification", "Reviewed", "All"):
             button = QPushButton(name)
             button.setCheckable(True)
+            button.setStyleSheet("""
+                QPushButton {
+                    background-color: #1b293d;
+                    color: #cbd5e1;
+                    border: 1px solid #29384b;
+                    border-radius: 8px;
+                    padding: 4px 12px;
+                }
+                QPushButton:hover {
+                    background-color: #24364d;
+                    border: 1px solid #0891b2;
+                }
+                QPushButton:checked {
+                    background-color: #164252;
+                    color: #67e8f9;
+                    border: 2px solid #22d3ee;
+                    font-weight: bold;
+                }
+            """)
+            button.setFixedHeight(34)
             button.clicked.connect(lambda _checked, value=name: self._set_filter(value))
             self.filter_group.addButton(button)
             self.filter_buttons[name] = button
@@ -204,7 +226,8 @@ class ReviewPage(QScrollArea):
         self.imported_preview.setObjectName("previewFrame")
         self.imported_preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.imported_preview.setWordWrap(True)
-        self.imported_preview.setMinimumHeight(220)
+        self.imported_preview.setMinimumHeight(150)
+        self.imported_preview.setMaximumHeight(200)
         self.imported_preview.setVisible(False)
         card.layout.addWidget(self.imported_preview, 1)
         self.preview = SimulatedBallotView()
@@ -212,8 +235,8 @@ class ReviewPage(QScrollArea):
 
         self.meta_id = QLabel("No ballot selected")
         self.meta_id.setObjectName("reviewBallotId")
-        card.layout.addWidget(QLabel("Ballot ID"))
-        card.layout.addWidget(self.meta_id)
+        meta_grid = QGridLayout()
+        meta_grid.setHorizontalSpacing(12)
 
         negeri_caption = QLabel("Negeri")
         negeri_caption.setObjectName("fieldCaption")
@@ -225,10 +248,10 @@ class ReviewPage(QScrollArea):
         self.review_dun = QLabel("Not recorded")
         self.review_dun.setObjectName("reviewDun")
         self.review_dun.setWordWrap(True)
-        card.layout.addWidget(negeri_caption)
-        card.layout.addWidget(self.review_negeri)
-        card.layout.addWidget(dun_caption)
-        card.layout.addWidget(self.review_dun)
+        
+        
+        
+        
 
         confidence_caption = QLabel("OCR confidence")
         confidence_caption.setObjectName("fieldCaption")
@@ -242,12 +265,33 @@ class ReviewPage(QScrollArea):
         status_caption.setObjectName("fieldCaption")
         self.status_badge = StatusBadge("No selection", "neutral")
         self.status_badge.setObjectName("reviewStatus")
-        card.layout.addWidget(confidence_caption)
-        card.layout.addWidget(self.confidence, 0, Qt.AlignmentFlag.AlignLeft)
-        card.layout.addWidget(mark_caption)
-        card.layout.addWidget(self.mark_confidence, 0, Qt.AlignmentFlag.AlignLeft)
-        card.layout.addWidget(status_caption)
-        card.layout.addWidget(self.status_badge, 0, Qt.AlignmentFlag.AlignLeft)
+        
+        
+        
+        
+        
+        
+
+        meta_grid.setVerticalSpacing(4)
+        meta_grid.addWidget(QLabel("Ballot ID"), 0, 0)
+        meta_grid.addWidget(status_caption, 0, 1)
+        meta_grid.addWidget(self.meta_id, 1, 0)
+        meta_grid.addWidget(self.status_badge, 1, 1, Qt.AlignmentFlag.AlignLeft)
+
+        meta_grid.addWidget(negeri_caption, 2, 0)
+        meta_grid.addWidget(dun_caption, 2, 1)
+        meta_grid.addWidget(self.review_negeri, 3, 0)
+        meta_grid.addWidget(self.review_dun, 3, 1)
+
+        meta_grid.addWidget(confidence_caption, 4, 0)
+        meta_grid.addWidget(mark_caption, 4, 1)
+        meta_grid.addWidget(self.confidence, 5, 0, Qt.AlignmentFlag.AlignLeft)
+        meta_grid.addWidget(self.mark_confidence, 5, 1, Qt.AlignmentFlag.AlignLeft)
+
+        meta_grid.setColumnStretch(0, 1)
+        meta_grid.setColumnStretch(1, 1)
+
+        card.layout.addLayout(meta_grid)
 
         reason_caption = QLabel("Review reason")
         reason_caption.setObjectName("fieldCaption")
@@ -272,11 +316,12 @@ class ReviewPage(QScrollArea):
         self.decision_group = QButtonGroup(self)
         self.decision_group.setExclusive(True)
         decisions = QHBoxLayout()
-        decisions.setSpacing(8)
+        decisions.setSpacing(6)
         self.decision_buttons = {}
         for value, label in DECISIONS:
             button = QPushButton(label)
             button.setCheckable(True)
+            button.setFixedHeight(34)
             button.setProperty("choice", False)
             button.clicked.connect(self._sync_decision_styles)
             self.decision_group.addButton(button)
@@ -286,7 +331,7 @@ class ReviewPage(QScrollArea):
 
         self.notes = QPlainTextEdit()
         self.notes.setPlaceholderText("Optional notes")
-        self.notes.setFixedHeight(48)
+        self.notes.setFixedHeight(40)
         card.layout.addWidget(self.notes)
 
         actions = QHBoxLayout()
@@ -304,12 +349,59 @@ class ReviewPage(QScrollArea):
         self.filter_name = name
         self.refresh()
 
+    def _is_ai_verification(self, ballot: dict) -> bool:
+        if self.store.data.get("active_data_scope") != "supervisor_demo":
+            return False
+
+        if ballot.get("physical_demo") is not True:
+            return False
+
+        if ballot.get("outcome") != "pending":
+            return False
+
+        if ballot.get("decision"):
+            return False
+
+        evidence = ballot.get("physical_ai_evidence") or {}
+
+        if evidence.get("model") != "MobileNetV2 V5":
+            return False
+
+        status = evidence.get("status")
+
+        if status == "INVALID":
+            return True
+
+        if status == "VALID":
+            return (
+                evidence.get("candidate_matched") is True
+                and sum(
+                    1 for candidate in self.store.data["candidates"]
+                    if candidate.get("candidate_id") == evidence.get("candidate_id")
+                    and candidate.get("candidate_name") == evidence.get("candidate_name")
+                    and candidate.get("ballot_position") == evidence.get("selected_row")
+                ) == 1
+            )
+
+        return False
+
     def _filtered(self) -> list[dict]:
         query = self.search.text().strip().lower()
         rows = []
         for ballot in self.store.data["flagged"]:
-            if self.filter_name != "All" and ballot["status"] != self.filter_name:
-                continue
+            ai_verification = self._is_ai_verification(ballot)
+
+            if self.filter_name == "AI Verification":
+                if not ai_verification:
+                    continue
+
+            elif self.filter_name == "Pending Review":
+                if ballot["status"] != "Pending Review" or ai_verification:
+                    continue
+
+            elif self.filter_name != "All":
+                if ballot["status"] != self.filter_name:
+                    continue
             blob = f"{ballot['id']} {ballot['reason']}".lower()
             if query and query not in blob:
                 continue
@@ -447,6 +539,78 @@ class ReviewPage(QScrollArea):
             self.candidate_check.setText("Candidate: Not Detected")
         else:
             self.candidate_check.setText("")
+        if ballot.get("physical_demo") is True:
+            evidence = ballot.get("physical_ai_evidence") or {}
+
+            filename = Path(
+                ballot.get("source_path") or ""
+            ).name
+
+            candidate = evidence.get("candidate_name") or "Unresolved"
+            party = evidence.get("party") or "Unresolved"
+            ocr = evidence.get("ocr_confidence")
+
+            ocr_text = (
+                f"{ocr:.2f}%"
+                if isinstance(ocr, (int, float))
+                else "Not available"
+            )
+
+            selected = evidence.get("selected_row")
+            mark_text = "Not available"
+            pen_colour = "Undetermined"
+
+            for box in evidence.get("boxes") or []:
+                if box.get("row") == selected:
+                    confidence = box.get("confidence")
+
+                    if isinstance(confidence, (int, float)):
+                        mark_text = f"{confidence:.2f}%"
+
+                    pen_colour = str(
+                        box.get("colour") or "Undetermined"
+                    ).capitalize()
+                    break
+
+            self.review_negeri.setText("Fictional DEMO")
+            self.review_dun.setText("Fictional DEMO")
+
+            if evidence.get("candidate_matched"):
+                self.confidence.set_kind(
+                    "neutral", ocr_text + " (AI)"
+                )
+            else:
+                self.confidence.set_kind(
+                    "warning", "Unresolved"
+                )
+
+            self.mark_confidence.set_kind(
+                "neutral", mark_text
+            )
+
+            self.candidate_check.setText(
+                "AI-predicted candidate: " + candidate
+            )
+
+            self.supervisor_evidence.setText(
+                "\n".join([
+                    "Physical DEMO - Experimental AI Evidence",
+                    f"Source image: {filename}",
+                    f"Model: {evidence.get('model', 'Unknown')}",
+                    f"AI prediction: {evidence.get('status', 'Unknown')}",
+                    f"Political party: {party}",
+                    f"Candidate ID: {evidence.get('candidate_id') or 'Unresolved'}",
+                    f"OCR confidence: {ocr_text}",
+                    f"Mark confidence: {mark_text}",
+                    f"Pen colour: {pen_colour}",
+                    f"Selected row: {evidence.get('selected_row') or 'Unresolved'}",
+                    f"Voting boxes: {evidence.get('detected_boxes', 'Unknown')}",
+                    "Experimental prediction - human verification required.",
+                ])
+            )
+
+            self.supervisor_evidence.setVisible(True)
+
         kind = "success" if ballot["status"] == "Reviewed" else "warning"
         self.status_badge.set_kind(kind, ballot["status"])
         self.notes.setPlainText(ballot.get("notes", ""))
@@ -476,7 +640,7 @@ class ReviewPage(QScrollArea):
             return
         self.imported_preview.setText("")
         scaled = pixmap.scaled(
-            QSize(640, 420),
+            QSize(540, 200),
             Qt.AspectRatioMode.KeepAspectRatio,
             Qt.TransformationMode.SmoothTransformation,
         )
@@ -523,3 +687,5 @@ class ReviewPage(QScrollArea):
         else:
             self.selected_id = submitted
         self.refresh()
+
+

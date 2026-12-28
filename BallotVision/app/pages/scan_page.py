@@ -203,7 +203,7 @@ class ImportBallotDialog(QDialog):
         self.preview = QLabel()
         self.preview.setObjectName("previewFrame")
         self.preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.preview.setMinimumHeight(160)
+        self.preview.setMinimumHeight(260)
         self.preview.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         layout.addWidget(self.preview, 1)
 
@@ -215,13 +215,13 @@ class ImportBallotDialog(QDialog):
             self._readable = False
         else:
             self._readable = True
-            dims = f"{pixmap.width()} × {pixmap.height()} px"
+            dims = f"{pixmap.width()} Ã— {pixmap.height()} px"
             scaled = pixmap.scaled(
-                QSize(680, 320),
-                Qt.AspectRatioMode.KeepAspectRatio,
-                Qt.TransformationMode.SmoothTransformation,
-            )
-            self.preview.setPixmap(scaled)
+        QSize(680, 230),
+        Qt.AspectRatioMode.KeepAspectRatio,
+        Qt.TransformationMode.SmoothTransformation,
+)
+        self.preview.setPixmap(scaled)
         self.meta = QLabel(f"{name}\n{dims}")
         self.meta.setObjectName("mutedLabel")
         layout.addWidget(self.meta)
@@ -297,10 +297,10 @@ class ImportBallotDialog(QDialog):
         self._progress += 2
         self.progress.setValue(min(100, self._progress))
         messages = {
-            12: "Reading the image…",
-            40: "Creating an inspection record…",
-            72: "Sending the ballot to the review queue…",
-            90: "Writing the prototype audit entry…",
+            12: "Reading the imageâ€¦",
+            40: "Creating an inspection recordâ€¦",
+            72: "Sending the ballot to the review queueâ€¦",
+            90: "Writing the prototype audit entryâ€¦",
         }
         if self._progress in messages:
             self.status.setText(messages[self._progress])
@@ -352,7 +352,7 @@ class ImportBallotDialog(QDialog):
         unregister_shutdown_hook(self._shutdown_hook)
 
     def _start_ocr(self) -> None:
-        self.ocr_panel.load(self.image_path, {"ocr_status": "Reading", "match_reason": "Reading text…"})
+        self.ocr_panel.load(self.image_path, {"ocr_status": "Reading", "match_reason": "Reading textâ€¦"})
         self.ocr_worker = InspectWorker(self.image_path, None)
         retain_until_finished(self.ocr_worker)
         self.ocr_worker.completed.connect(self._on_ocr, Qt.ConnectionType.QueuedConnection)
@@ -426,8 +426,8 @@ class ScanPage(QWidget):
         content.setObjectName("pageBody")
 
         root = QVBoxLayout(content)
-        root.setContentsMargins(24, 12, 24, 16)
-        root.setSpacing(10)
+        root.setContentsMargins(12, 6, 12, 8)
+        root.setSpacing(6)
 
         scroll_area.setWidget(content)
         outer_layout.addWidget(scroll_area)
@@ -438,52 +438,55 @@ class ScanPage(QWidget):
             )
         )
         workspace = QHBoxLayout()
-        workspace.setSpacing(12)
+        workspace.setSpacing(8)
 
         # LEFT COLUMN
         left_column = QVBoxLayout()
-        left_column.setSpacing(10)
-        left_column.addWidget(self._build_import_card())
-        left_column.addWidget(self._build_camera_card())
-        left_column.addStretch(1)
+        left_column.setSpacing(6)
 
-        # MIDDLE COLUMN
-        middle_column = QVBoxLayout()
-        middle_column.setSpacing(10)
-        middle_column.addWidget(self._build_preview_card())
+        left_column.addWidget(self._build_import_card())
 
         ai_card = Card()
         self.ai_panel = AiClassificationPanel()
         ai_card.layout.addWidget(self.ai_panel)
-        middle_column.addWidget(ai_card)
-        middle_column.addStretch(1)
+
+        left_column.addWidget(ai_card)
+        left_column.addStretch(1)
 
         # RIGHT COLUMN
         right_column = QVBoxLayout()
-        right_column.setSpacing(10)
+        right_column.setSpacing(6)
 
-        ocr_card = Card()
-        ocr_card.layout.addWidget(
-            SectionTitle("OCR Recognition", "Ballot inspection details")
-        )
-
-        
+        preview_card = self._build_preview_card()
 
         self.ocr_panel = OcrDetailPanel()
         self.ocr_panel.setSizePolicy(
             QSizePolicy.Policy.Expanding,
             QSizePolicy.Policy.Minimum
         )
-        ocr_card.layout.addWidget(self.ocr_panel)
 
-        right_column.addWidget(ocr_card)
+        preview_card.layout.addWidget(self.ocr_panel)
+
+        self.ai_panel.classification_ready.connect(
+            self.ocr_panel.show_ai_result
+        )
+
+        self._physical_demo_path = None
+
+        self.ai_panel.classification_ready.connect(
+            self._queue_physical_ai_result
+        )
+
+        right_column.addWidget(preview_card)
         right_column.addStretch(1)
 
-        workspace.addLayout(left_column, 28)
-        workspace.addLayout(middle_column, 40)
-        workspace.addLayout(right_column, 32)
+        workspace.addLayout(left_column, 40)
+        workspace.addLayout(right_column, 60)
 
         root.addLayout(workspace, 1)
+
+        # FULL-WIDTH CAMERA SECTION
+        root.addWidget(self._build_camera_card())
 
     def _build_import_card(self) -> Card:
         card = Card()
@@ -525,6 +528,19 @@ class ScanPage(QWidget):
 
         self._import_buttons = (upload_image, upload_folder)
         card.layout.addLayout(upload_row)
+
+        self.physical_demo_btn = QPushButton(
+            "Upload Physical DEMO"
+        )
+        self.physical_demo_btn.setEnabled(True)
+        self.physical_demo_btn.setToolTip(
+            "Upload a fictional physical ballot sample."
+        )
+        self.physical_demo_btn.clicked.connect(
+            self._choose_physical_demo
+        )
+        card.layout.addWidget(self.physical_demo_btn)
+
 
         self.batch_summary = QLabel("No batch yet")
         self.batch_summary.setObjectName("batchSummary")
@@ -596,8 +612,8 @@ class ScanPage(QWidget):
             3, QHeaderView.ResizeMode.Stretch
         )
 
-        self.batch_table.setMinimumHeight(132)
-        self.batch_table.setMaximumHeight(220)
+        self.batch_table.setMinimumHeight(100)
+        self.batch_table.setMaximumHeight(160)
         self.batch_table.itemSelectionChanged.connect(
             self._on_batch_select
         )
@@ -610,8 +626,8 @@ class ScanPage(QWidget):
             Qt.AlignmentFlag.AlignCenter
         )
         self.page_preview.setWordWrap(True)
-        self.page_preview.setMinimumHeight(200)
-        self.page_preview.setMaximumHeight(240)
+        self.page_preview.setMinimumHeight(150)
+        self.page_preview.setMaximumHeight(200)
         self.page_preview.setSizePolicy(
             QSizePolicy.Policy.Expanding,
             QSizePolicy.Policy.Preferred
@@ -637,7 +653,7 @@ class ScanPage(QWidget):
         card.layout.addWidget(
             SectionTitle("AI camera / live capture", "Not available in this prototype")
         )
-        body = QVBoxLayout()        
+        body = QHBoxLayout()        
         body.setSpacing(12)
         self.camera_preview = QLabel("Camera not connected\n\nNo live footage is shown here.")
         self.camera_preview.setObjectName("cameraPreview")
@@ -665,6 +681,7 @@ class ScanPage(QWidget):
         return card
 
     def _show_file_preview(self, path: str, outcome: str) -> None:
+        self._physical_demo_path = None
         self.ai_panel.set_image(path)
 
         pixmap = QPixmap(path)
@@ -676,12 +693,12 @@ class ScanPage(QWidget):
         else:
             self.page_preview.setText("")
             scaled = pixmap.scaled(
-                QSize(640, 200),
+                QSize(640, 130),
                 Qt.AspectRatioMode.KeepAspectRatio,
                 Qt.TransformationMode.SmoothTransformation,
             )
             self.page_preview.setPixmap(scaled)
-            dims = f"{pixmap.width()} × {pixmap.height()} px"
+            dims = f"{pixmap.width()} Ã— {pixmap.height()} px"
         outcome_text = {
             "completed": "Added to the officer review queue. No vote was counted.",
             "cancelled": "Import cancelled. No ballot was classified.",
@@ -701,6 +718,85 @@ class ScanPage(QWidget):
             self._open_single(paths[0])
             return
         self.start_batch(paths)
+
+    def _queue_physical_ai_result(self, path: str, result: dict) -> None:
+        if not path or not result:
+            return
+
+        if not self._physical_demo_path:
+            return
+
+        if str(Path(path).resolve()) != self._physical_demo_path:
+            return
+
+        if result.get("model") != "MobileNetV2 V5":
+            return
+
+        status = result.get("status", "")
+
+        if status not in ("VALID", "INVALID"):
+            answer = QMessageBox.question(
+                self,
+                "Pending Review",
+                "This fictional DEMO ballot requires further inspection. "
+                "Add it to Pending Review?",
+                QMessageBox.StandardButton.Yes |
+                QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No,
+            )
+
+            if answer != QMessageBox.StandardButton.Yes:
+                return
+
+        outcome = self.store.queue_physical_demo(path, result)
+
+        if outcome == "review":
+            message = "Physical DEMO saved. See Vote Results and verification filters."
+        elif outcome == "duplicate":
+            message = "This sample already exists. No new record created."
+        else:
+            message = f"Unable to queue sample: {outcome}"
+
+        if outcome == "review":
+            self.preview_notes.setText(
+                "Physical DEMO saved. "
+                "See provisional results and verification filters."
+            )
+        else:
+            QMessageBox.information(
+                self, "Physical DEMO", message
+            )
+
+    def _choose_physical_demo(self) -> None:
+        path, _ = QFileDialog.getOpenFileName(
+            self,
+            "Select Physical DEMO Ballot",
+            "",
+            "Ballot images (*.png *.jpg *.jpeg)"
+        )
+
+        if not path:
+            return
+
+        self.last_import.setText(
+            f"Physical DEMO: {Path(path).name}"
+        )
+
+        self._show_file_preview(path, "idle")
+
+        self._physical_demo_path = str(Path(path).resolve())
+
+        self.ocr_panel.load(path, {})
+
+        self.import_status.set_kind(
+            "warning", "Physical DEMO selected"
+        )
+
+        self.preview_notes.setText(
+            "Fictional physical ballot selected. "
+            "Click Classify Image to analyse using V5. "
+            "No vote has been counted."
+        )
 
     def _open_single(self, path: str) -> None:
         if Path(path).suffix.lower() not in ALLOWED:
@@ -818,6 +914,9 @@ class ScanPage(QWidget):
         worker.start()
 
     def _pause_for_shutdown(self) -> None:
+        if hasattr(self, "_camera_timer"):
+            self._disconnect_camera()
+
         self._batch_token += 1
         self._batch_running = False
         self._batch_timer.stop()
@@ -990,7 +1089,7 @@ class ScanPage(QWidget):
         counts = self._batch_counts()
         if counts["total"]:
             self.batch_summary.setText(
-                f"{counts['total']} images · {counts['completed']} completed · {counts['failed']} failed"
+                f"{counts['total']} images Â· {counts['completed']} completed Â· {counts['failed']} failed"
             )
         else:
             self.batch_summary.setText("No batch yet")
@@ -1012,7 +1111,7 @@ class ScanPage(QWidget):
             name_item.setToolTip(row["path"])
             status_item = aligned_item(row["status"])
             status_item.setForeground(QColor(STATUS_COLOR.get(row["status"], "#F1F5F9")))
-            ocr_item = aligned_item(row.get("ocr_status") or "—")
+            ocr_item = aligned_item(row.get("ocr_status") or "â€”")
             ocr_item.setForeground(QColor(STATUS_COLOR.get(row.get("ocr_status", ""), "#94A3B8")))
             ocr_item.setToolTip(row.get("ocr_error") or row.get("match_reason") or "")
             detail_item = aligned_item(row["detail"])
@@ -1048,12 +1147,12 @@ class ScanPage(QWidget):
         else:
             self.page_preview.setText("")
             scaled = pixmap.scaled(
-                QSize(640, 280),
+                QSize(640, 130),
                 Qt.AspectRatioMode.KeepAspectRatio,
                 Qt.TransformationMode.SmoothTransformation,
             )
             self.page_preview.setPixmap(scaled)
-            dims = f"{pixmap.width()} × {pixmap.height()} px"
+            dims = f"{pixmap.width()} Ã— {pixmap.height()} px"
         self.preview_notes.setText(f"{file_path.name}\n{dims}\n\n{detail}")
 
     def _connect_camera(self) -> None:
@@ -1071,3 +1170,150 @@ class ScanPage(QWidget):
             detail="Camera integration is pending. No device was opened.",
         )
         self.store.message.emit("Camera is not connected. Use Upload Image or Upload Folder instead.", "warning")
+
+    def _update_camera_frame(self) -> None:
+        import cv2
+        from PySide6.QtGui import QImage
+
+        if self._camera is None:
+            return
+
+        success, frame = self._camera.read()
+
+        if not success:
+            self._disconnect_camera()
+            self.camera_message.setText(
+                "Camera frame could not be read."
+            )
+            return
+
+        self._latest_frame = frame.copy()
+        self.camera_capture_btn.setEnabled(True)
+
+        rgb = cv2.cvtColor(
+            frame, cv2.COLOR_BGR2RGB
+        )
+
+        height, width, channels = rgb.shape
+
+        image = QImage(
+            rgb.data,
+            width,
+            height,
+            rgb.strides[0],
+            QImage.Format.Format_RGB888
+        ).copy()
+
+        pixmap = QPixmap.fromImage(image)
+
+        self.camera_preview.setPixmap(
+            pixmap.scaled(
+                self.camera_preview.size(),
+                Qt.AspectRatioMode.KeepAspectRatio,
+                Qt.TransformationMode.SmoothTransformation
+            )
+        )
+
+    def _capture_ballot(self) -> None:
+        import cv2
+        from uuid import uuid4
+
+        if self._camera is None or self._latest_frame is None:
+            return
+
+        if self._batch_running:
+            self.camera_message.setText(
+                "Wait until batch processing finishes."
+            )
+            return
+
+        if self.ai_panel._worker is not None:
+            self.camera_message.setText(
+                "Wait until AI classification finishes."
+            )
+            return
+
+        if not self.store.settings().get("demo_processing_mode", True):
+            self.camera_message.setText("DEMO Processing Mode is off.")
+            return
+
+        path, _ = QFileDialog.getSaveFileName(
+            self,
+            "Save captured DEMO ballot",
+            f"captured_ballot_{uuid4().hex[:8]}.png",
+            "PNG Image (*.png)"
+        )
+
+        if not path:
+            return
+
+        if not path.lower().endswith(".png"):
+            path += ".png"
+
+        try:
+            success, encoded = cv2.imencode(
+                ".png", self._latest_frame.copy()
+            )
+
+            if not success:
+                raise RuntimeError("Image encoding failed.")
+
+            Path(path).write_bytes(encoded.tobytes())
+
+        except Exception:
+            self.camera_message.setText("Failed to save captured image.")
+            return
+
+        self._disconnect_camera()
+
+        path = str(Path(path).resolve())
+
+        self._awaiting_inspection_path = None
+        self.ai_panel.ballot_type.setCurrentIndex(0)
+        self._show_file_preview(path, "idle")
+        self._physical_demo_path = path
+        self.ocr_panel.load(path, {})
+
+        self.last_import.setText(
+            f"Camera capture: {Path(path).name}"
+        )
+
+        self.preview_notes.setText(
+            "Physical DEMO ballot captured. Ready for AI classification."
+        )
+
+        self.import_status.set_kind(
+            "warning", "Physical DEMO selected"
+        )
+
+        self.camera_message.setText(
+            "Ballot captured. Click Classify Image."
+        )
+
+    def _disconnect_camera(self) -> None:
+
+        self._camera_timer.stop()
+        self._latest_frame = None
+        self.camera_capture_btn.setEnabled(False)
+
+        if self._camera is not None:
+            self._camera.release()
+            self._camera = None
+
+        self.camera_preview.clear()
+        self.camera_preview.setText(
+            "Camera not connected"
+        )
+
+        self.camera_badge.set_kind(
+            "neutral", "Not connected"
+        )
+
+        self.camera_message.setText(
+            "Camera disconnected."
+        )
+
+        self.camera_source.setEnabled(True)
+        self.camera_connect_btn.setEnabled(True)
+        self.camera_disconnect_btn.setEnabled(False)
+

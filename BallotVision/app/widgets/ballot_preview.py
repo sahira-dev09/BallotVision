@@ -1,4 +1,4 @@
-"""Painted simulated ballot. This is not a real SPR ballot scan."""
+﻿"""Painted simulated ballot. This is not a real SPR ballot scan."""
 
 from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen
@@ -10,7 +10,7 @@ from app.core.constants import CANDIDATES
 class SimulatedBallotView(QWidget):
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
-        self.setMinimumSize(280, 240)
+        self.setMinimumSize(280, 220)
         self.ballot_id = "—"
         self.detected = ""
         self.reason = "No ballot selected"
@@ -39,8 +39,14 @@ class SimulatedBallotView(QWidget):
 
         painter.fillRect(self.rect(), QColor("#0B1120"))
 
-        margin = 18
-        paper = QRectF(margin, margin, self.width() - margin * 2, self.height() - margin * 2)
+        scale = min(self.width() / 640.0, self.height() / 360.0)
+        painter.scale(scale, scale)
+
+        logical_width = self.width() / scale
+        logical_height = self.height() / scale
+
+        margin = 12
+        paper = QRectF(margin, margin, logical_width - margin * 2, logical_height - margin * 2)
         path = QPainterPath()
         path.addRoundedRect(paper, 10, 10)
         painter.fillPath(path, QColor("#F8FAFC"))
@@ -119,3 +125,4 @@ class SimulatedBallotView(QWidget):
             f"Simulated mark detection\nFlag: {self.reason}\n"
             f"{'No confidence score — engine not connected' if self.confidence is None else f'Confidence {self.confidence}%'}  ·  {self.status}",
         )
+

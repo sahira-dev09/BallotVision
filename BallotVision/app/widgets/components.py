@@ -30,7 +30,7 @@ class SearchableCombo(QComboBox):
         self.setEditable(True)
         self.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setMinimumHeight(40)
+        self.setMinimumHeight(30)
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         completer = self.completer()
@@ -92,8 +92,8 @@ class Card(QFrame):
         self.setObjectName("card")
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         self.layout = QVBoxLayout(self)
-        self.layout.setContentsMargins(14, 12, 14, 12)
-        self.layout.setSpacing(8)
+        self.layout.setContentsMargins(10, 8, 10, 8)
+        self.layout.setSpacing(6)
 
 
 class StatCard(Card):
@@ -108,8 +108,8 @@ class StatCard(Card):
     ) -> None:
         super().__init__(parent)
         self.setObjectName("statCard")
-        self.layout.setContentsMargins(14, 12, 14, 12)
-        self.layout.setSpacing(6)
+        self.layout.setContentsMargins(10, 8, 10, 8)
+        self.layout.setSpacing(4)
 
         header = QHBoxLayout()
         header.setContentsMargins(0, 0, 0, 0)
@@ -124,7 +124,7 @@ class StatCard(Card):
             self.icon_wrap.setProperty("tone", icon)
             self.icon_wrap.style().unpolish(self.icon_wrap)
             self.icon_wrap.style().polish(self.icon_wrap)
-        self.icon_wrap.setFixedSize(36, 36)
+        self.icon_wrap.setFixedSize(30, 30)
         header.addWidget(self.icon_wrap, 0, Qt.AlignmentFlag.AlignTop)
 
         text = QVBoxLayout()
@@ -132,6 +132,7 @@ class StatCard(Card):
         caption = QLabel(label)
         caption.setObjectName("mutedLabel")
         caption.setWordWrap(True)
+        self.caption_label = caption
         self.value_label = QLabel(value)
         self.value_label.setObjectName("statValue")
         self.value_label.setWordWrap(True)
@@ -149,6 +150,9 @@ class StatCard(Card):
     def set_value(self, value: str) -> None:
         self.value_label.setText(value)
 
+    def set_label(self, label: str) -> None:
+        self.caption_label.setText(label)
+
     def set_hint(self, hint: str) -> None:
         self.hint_label.setText(hint)
         self.hint_label.setVisible(bool(hint))
@@ -160,7 +164,7 @@ class StatusBadge(QLabel):
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
-        self.setMinimumHeight(28)
+        self.setMinimumHeight(22)
         self.set_kind(kind, text)
 
     def set_kind(self, kind: str, text: str | None = None) -> None:
@@ -192,7 +196,7 @@ class NoticeBar(QFrame):
         super().__init__(parent)
         self.setProperty("notice", kind)
         layout = QHBoxLayout(self)
-        layout.setContentsMargins(12, 6, 12, 6)
+        layout.setContentsMargins(10, 4, 10, 4)
         label = QLabel(text)
         label.setWordWrap(True)
         label.setObjectName("noticeText")
@@ -204,7 +208,7 @@ class EmptyState(QFrame):
         super().__init__(parent)
         self.setObjectName("emptyState")
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(20, 20, 20, 20)
+        layout.setContentsMargins(12, 12, 12, 12)
         layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
         heading = QLabel(title)
         heading.setObjectName("sectionTitle")
@@ -229,8 +233,8 @@ def style_data_table(table: QTableWidget) -> None:
     header.setStretchLastSection(False)
     header.setMinimumSectionSize(88)
     table.verticalHeader().setVisible(False)
-    table.verticalHeader().setMinimumSectionSize(40)
-    table.verticalHeader().setDefaultSectionSize(44)
+    table.verticalHeader().setMinimumSectionSize(30)
+    table.verticalHeader().setDefaultSectionSize(36)
     table.setShowGrid(False)
     table.setWordWrap(True)
     table.setAlternatingRowColors(True)

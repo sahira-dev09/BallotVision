@@ -23,3 +23,28 @@ __pycache__/
 
 # Temporary AI debugging files
 /BallotVision/debug_crops/
+# BallotVision local backups
+*_before_*.py
+*_backup.py
+*_before_*.qss
+/BallotVision/ui_backup_before_compact/
+
+# Generated training datasets
+/BallotVision/dataset_v4/
+/BallotVision/dataset_v5/
+
+# Debugging files
+/BallotVision/debug_*/
+
+# Local ballot photographs
+/BallotVision/physical_test_samples/
+/BallotVision/physical_test_samples_v5/
+/captured_ballot_*.png
+
+# Local environment and build files
+.venv/
+__pycache__/
+*.pyc
+/BallotVision/dist/
+/BallotVision/build/
+/requirements_before_cuda.txt

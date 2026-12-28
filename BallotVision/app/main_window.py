@@ -120,7 +120,7 @@ class MainWindow(QMainWindow):
         self.toast.setWordWrap(True)
         toast_wrap = QWidget()
         toast_layout = QVBoxLayout(toast_wrap)
-        toast_layout.setContentsMargins(24, 0, 24, 0)
+        toast_layout.setContentsMargins(12, 0, 12, 0)
         toast_layout.addWidget(self.toast)
         right_layout.addWidget(toast_wrap)
 
@@ -158,9 +158,9 @@ class MainWindow(QMainWindow):
     def _build_header(self) -> QFrame:
         header = QFrame()
         header.setObjectName("header")
-        header.setFixedHeight(76)
+        header.setFixedHeight(60)
         layout = QHBoxLayout(header)
-        layout.setContentsMargins(24, 10, 20, 10)
+        layout.setContentsMargins(14, 6, 14, 6)
         layout.setSpacing(12)
         layout.setAlignment(Qt.AlignmentFlag.AlignVCenter)
 
@@ -275,7 +275,12 @@ class MainWindow(QMainWindow):
         return menu
 
     def _refresh_nav(self) -> None:
-        pending = int(self.store.data.get("stats", {}).get("pending_reviews", 0))
+        stats = self.store.data.get("stats", {})
+
+        if self.store.data.get("active_data_scope") == "supervisor_demo":
+            pending = int(stats.get("uncertain_pending", stats.get("pending_reviews", 0)))
+        else:
+            pending = int(stats.get("pending_reviews", 0))
         self.sidebar.set_review_count(pending)
 
     def show_page(self, page_id: str) -> None:

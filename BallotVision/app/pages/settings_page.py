@@ -33,8 +33,8 @@ class SettingsPage(QScrollArea):
         body.setObjectName("pageBody")
         self.setWidget(body)
         root = QVBoxLayout(body)
-        root.setContentsMargins(24, 12, 24, 16)
-        root.setSpacing(10)
+        root.setContentsMargins(12, 6, 12, 8)
+        root.setSpacing(6)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
 
         root.addWidget(
@@ -115,7 +115,19 @@ class SettingsPage(QScrollArea):
         columns.addWidget(about, 2, 0, 1, 2)
         columns.setColumnStretch(0, 1)
         columns.setColumnStretch(1, 1)
-        root.addLayout(columns, 1)
+        # Keep settings content compact.
+        for card in (general, processing, review, data, about):
+            card.layout.setAlignment(Qt.AlignmentFlag.AlignTop)
+            card.layout.setSpacing(6)
+
+        general_form.setVerticalSpacing(6)
+        review_form.setVerticalSpacing(6)
+
+        columns.setVerticalSpacing(8)
+        columns.setHorizontalSpacing(8)
+
+        root.addLayout(columns)
+        root.addStretch(1)
 
         self.store.changed.connect(self.load_from_store)
         self.load_from_store()

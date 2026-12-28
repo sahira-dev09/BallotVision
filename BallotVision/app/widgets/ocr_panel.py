@@ -3,7 +3,7 @@
 The raw OCR string stays in the stored fields. It is not shown here.
 """
 
-from PySide6.QtWidgets import QLabel, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QLabel, QVBoxLayout, QGridLayout, QWidget
 
 from app.core.candidates import build_candidate_records
 from app.core.constituencies import dun_applicable, find_state
@@ -157,8 +157,8 @@ class OcrDetailPanel(QWidget):
         self.path = ""
         self._fields: dict = {}
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 4, 0, 0)
-        layout.setSpacing(4)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(3)
 
         negeri_caption = QLabel("Negeri")
         negeri_caption.setObjectName("fieldCaption")
@@ -185,10 +185,20 @@ class OcrDetailPanel(QWidget):
         self.supervisor_details.setObjectName("supervisorBallotDetails")
         self.supervisor_details.setWordWrap(True)
         self.supervisor_details.setVisible(False)
-        layout.addWidget(negeri_caption)
-        layout.addWidget(self.detected_negeri)
-        layout.addWidget(dun_caption)
-        layout.addWidget(self.detected_dun)
+        location_grid = QGridLayout()
+        location_grid.setHorizontalSpacing(12)
+        location_grid.setVerticalSpacing(2)
+
+        location_grid.addWidget(negeri_caption, 0, 0)
+        location_grid.addWidget(dun_caption, 0, 1)
+
+        location_grid.addWidget(self.detected_negeri, 1, 0)
+        location_grid.addWidget(self.detected_dun, 1, 1)
+
+        location_grid.setColumnStretch(0, 1)
+        location_grid.setColumnStretch(1, 1)
+
+        layout.addLayout(location_grid)
         layout.addWidget(candidate_caption)
         layout.addWidget(self.detected_candidate)
         layout.addWidget(self.detection_reason)
@@ -203,12 +213,80 @@ class OcrDetailPanel(QWidget):
         mark_caption.setObjectName("fieldCaption")
         self.mark_badge = StatusBadge("Not Detected", "neutral")
         self.mark_badge.setObjectName("markConfidence")
-        layout.addWidget(location_caption)
-        layout.addWidget(self.match_badge, 0)
-        layout.addWidget(mark_caption)
-        layout.addWidget(self.mark_badge, 0)
+        confidence_grid = QGridLayout()
+        confidence_grid.setHorizontalSpacing(12)
+        confidence_grid.setVerticalSpacing(2)
+
+        confidence_grid.addWidget(location_caption, 0, 0)
+        confidence_grid.addWidget(mark_caption, 0, 1)
+
+        confidence_grid.addWidget(self.match_badge, 1, 0)
+        confidence_grid.addWidget(self.mark_badge, 1, 1)
+
+        confidence_grid.setColumnStretch(0, 1)
+        confidence_grid.setColumnStretch(1, 1)
+
+        layout.addLayout(confidence_grid)
+
+        self.ai_details = QLabel("")
+        self.ai_details.setWordWrap(True)
+        self.ai_details.setStyleSheet("color: #22D3EE;")
+        self.ai_details.hide()
+        layout.addWidget(self.ai_details)
+
+    def show_ai_result(self, path, result):
+        self.ai_details.clear()
+        self.ai_details.hide()
+
+        if not result:
+            return
+
+        if str(path) != str(self.path):
+            return
+
+        if result.get("model") != "MobileNetV2 V5":
+            return
+
+        lines = [
+            "AI-assisted recognition (DEMO)",
+            "",
+            f"AI prediction: {result.get('status', 'Unknown')}"
+        ]
+
+        if result.get("candidate_matched"):
+            lines.extend([
+                "",
+                f"Candidate: {result.get('candidate_name')}",
+                f"Political party: {result.get('party')} (DEMO)",
+                f"Candidate ID: {result.get('candidate_id')}",
+                f"OCR confidence: {result.get('ocr_confidence', 0):.2f}%"
+            ])
+
+            selected = result.get("selected_row")
+
+            for box in result.get("boxes", []):
+                if box.get("row") == selected:
+                    lines.append(
+                        f"Mark confidence: {box['confidence']:.2f}%"
+                    )
+        else:
+            lines.append("Candidate: Not confirmed")
+
+        lines.extend([
+            "",
+            "Pending human verification.",
+            "AI prediction only. No vote counted."
+        ])
+
+        self.ai_details.setText("\n".join(line for line in lines if line))
+        self.ai_details.show()
+
 
     def load(self, path: str, fields: dict) -> None:
+        if str(path) != str(self.path):
+            self.ai_details.clear()
+            self.ai_details.hide()
+
         self.path = path
         self._fields = dict(fields)
         self._show_match(fields)

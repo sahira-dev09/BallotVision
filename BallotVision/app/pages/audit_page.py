@@ -34,8 +34,8 @@ class AuditPage(QScrollArea):
         body.setObjectName("pageBody")
         self.setWidget(body)
         root = QVBoxLayout(body)
-        root.setContentsMargins(24, 12, 24, 16)
-        root.setSpacing(10)
+        root.setContentsMargins(12, 6, 12, 8)
+        root.setSpacing(6)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
 
         description = QLabel(
@@ -54,7 +54,7 @@ class AuditPage(QScrollArea):
         )
 
         stats = QHBoxLayout()
-        stats.setSpacing(12)
+        stats.setSpacing(8)
         self.total = StatCard("Activities", "0", "All recorded events", icon="about")
         self.reviews = StatCard("Reviews logged", "0", "Officer decisions", icon="shield", icon_color="#34D399")
         stats.addWidget(self.total)
@@ -92,7 +92,7 @@ class AuditPage(QScrollArea):
         root.addLayout(filters)
 
         split = QHBoxLayout()
-        split.setSpacing(12)
+        split.setSpacing(8)
         table_card = Card()
         table_card.layout.addWidget(SectionTitle("Activity", "Select a row to read the full record"))
         self.table = QTableWidget(0, 6)

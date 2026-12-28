@@ -1,4 +1,4 @@
-"""Shared Negeri/DUN selector used across officer pages."""
+﻿"""Shared Negeri/DUN selector used across officer pages."""
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QFrame, QGridLayout, QHBoxLayout, QLabel, QSizePolicy, QVBoxLayout
@@ -20,9 +20,9 @@ class LocationBar(QFrame):
         self.setObjectName("locationBar")
         self._updating = False
         layout = QGridLayout(self)
-        layout.setContentsMargins(14, 12, 14, 12)
-        layout.setHorizontalSpacing(16)
-        layout.setVerticalSpacing(8)
+        layout.setContentsMargins(10, 6, 10, 6)
+        layout.setHorizontalSpacing(10)
+        layout.setVerticalSpacing(4)
 
         negeri_label = QLabel("Negeri")
         negeri_label.setObjectName("fieldCaption")
@@ -50,8 +50,8 @@ class LocationBar(QFrame):
         self.meta.setObjectName("locationMeta")
         self.meta.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Preferred)
         meta_layout = QHBoxLayout(self.meta)
-        meta_layout.setContentsMargins(14, 8, 14, 8)
-        meta_layout.setSpacing(18)
+        meta_layout.setContentsMargins(10, 4, 10, 4)
+        meta_layout.setSpacing(10)
         meta_layout.addLayout(self._meta_block("Election", "election_value"))
         meta_layout.addWidget(self._meta_rule())
         meta_layout.addLayout(self._meta_block("Batch", "batch_value"))
@@ -79,7 +79,7 @@ class LocationBar(QFrame):
         label.setObjectName("fieldCaption")
         value = QLabel("—")
         value.setObjectName("locationValue")
-        value.setWordWrap(True)
+        value.setWordWrap(False)
         value.setMaximumWidth(210 if attr == "election_value" else 110)
         setattr(self, attr, value)
         column.addWidget(label)
@@ -157,3 +157,4 @@ class LocationBar(QFrame):
             )
             return
         self.location_note.setText(source_label())
+

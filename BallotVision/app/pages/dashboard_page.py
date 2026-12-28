@@ -30,8 +30,8 @@ class DashboardPage(QWidget):
         self.store = store
         self.setObjectName("pageBody")
         self.root = QVBoxLayout(self)
-        self.root.setContentsMargins(24, 10, 24, 12)
-        self.root.setSpacing(8)
+        self.root.setContentsMargins(12, 6, 12, 8)
+        self.root.setSpacing(6)
         self.location = LocationBar()
         self.location.location_changed.connect(self.store.set_demo_location)
         self.root.addWidget(self.location)
@@ -87,7 +87,16 @@ class DashboardPage(QWidget):
         self.card_total = StatCard("Ledger ballots", "0", icon="layers", icon_color="#22D3EE")
         self.card_valid = StatCard("Ledger valid votes", "0", icon="shield", icon_color="#34D399")
         self.card_flagged = StatCard("Ledger pending", "0", icon="alert", icon_color="#FBBF24")
-        for column, card in enumerate((self.card_total, self.card_valid, self.card_flagged)):
+        self.card_rejected = StatCard(
+            "Rejected", "0",
+            icon="alert", icon_color="#FB7185"
+        )
+        for column, card in enumerate((
+            self.card_total,
+            self.card_valid,
+            self.card_rejected,
+            self.card_flagged
+        )):
             card.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
             stats_row.addWidget(card, 0, column)
             stats_row.setColumnStretch(column, 1)
@@ -97,7 +106,7 @@ class DashboardPage(QWidget):
         row = QFrame()
         row.setObjectName("compactStatus")
         layout = QHBoxLayout(row)
-        layout.setContentsMargins(12, 8, 12, 8)
+        layout.setContentsMargins(8, 6, 8, 6)
         layout.setSpacing(10)
         self.status_note = QLabel()
         self.status_note.setObjectName("mutedLabel")
@@ -116,7 +125,7 @@ class DashboardPage(QWidget):
 
     def _build_overview(self) -> QHBoxLayout:
         charts = QHBoxLayout()
-        charts.setSpacing(10)
+        charts.setSpacing(6)
         self.activity_card = Card()
         self.activity_card.layout.addWidget(SectionTitle("Activity overview"))
         self.activity_scope = QLabel()
@@ -217,6 +226,58 @@ class DashboardPage(QWidget):
             self._primary_target = "results"
             self.secondary_action.setText("Import image")
 
+        self.card_rejected.set_value(
+            format_number(stats["rejected"])
+        )
+        self.card_rejected.set_label("Ledger rejected")
+        self.card_rejected.set_hint("Verified rejected ballots")
+        self.card_total.set_label("Ledger ballots")
+        self.card_valid.set_label("Ledger valid votes")
+        self.card_flagged.set_label("Ledger pending")
+
+        if supervisor_scope:
+            provisional_valid = stats.get("provisional_valid", 0)
+            provisional_rejected = stats.get("provisional_rejected", 0)
+            uncertain = stats.get("uncertain_pending", pending)
+            verification = stats.get("verification_pending", 0)
+
+            self.card_total.set_label("Total ballots")
+            self.card_total.set_hint("Fictional DEMO records")
+
+            self.card_valid.set_label("Provisional valid")
+            self.card_valid.set_value(format_number(provisional_valid))
+            self.card_valid.set_hint(
+                f"Verified votes: {stats['valid']}"
+            )
+
+            self.card_rejected.set_label("Provisional rejected")
+            self.card_rejected.set_value(
+                format_number(provisional_rejected)
+            )
+            self.card_rejected.set_hint(
+                f"Verified rejected: {stats['rejected']}"
+            )
+
+            self.card_flagged.set_label("Needs Review")
+            self.card_flagged.set_value(format_number(uncertain))
+            self.card_flagged.set_hint(
+                f"Awaiting AI verification: {verification}"
+            )
+
+            self.status_note.setText(
+                f"{uncertain} uncertain ballot(s). "
+                f"{verification} AI prediction(s) awaiting verification."
+            )
+
+            if uncertain:
+                self.primary_action.setText(
+                    f"Review {uncertain} flagged ballot(s)"
+                )
+                self._primary_target = "review"
+            else:
+                self.primary_action.setText("Open vote results")
+                self._primary_target = "results"
+
         if aggregate_demo:
             records = aggregate_demo["candidates"]
             candidate_total = aggregate_demo["stats"]["valid"]
@@ -235,6 +296,23 @@ class DashboardPage(QWidget):
                 else "Candidate totals derived from this location's individual vote records."
             )
             self.activity_scope.setText("Activity associated with this ballot processing session.")
+        if supervisor_scope:
+            records = []
+
+            for candidate in self.store.data["candidates"]:
+                record = dict(candidate)
+                record["vote_count"] = int(
+                    candidate.get("provisional_votes", 0)
+                )
+                record["result_status"] = "none"
+                records.append(record)
+
+            candidate_total = stats.get("provisional_valid", 0)
+
+            self.candidate_scope.setText(
+                "AI provisional DEMO tallies - not verified votes."
+            )
+
         self.candidate_list.set_records(records, candidate_total, limit=3, compact=True)
         self._replace_chart(self.activity_holder, activity_chart(activity))
         events = self.store.data.get("processing_events", [])[:6]

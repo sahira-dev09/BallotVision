@@ -58,7 +58,7 @@ def empty_session(kind: str = "none") -> dict:
             "rejected": 0,
             "pending_reviews": 0,
         },
-        "candidates": build_candidate_records(state_code="—", dun_code="—"),
+        "candidates": build_candidate_records(state_code="â€”", dun_code="â€”"),
         "classification": {"valid": 0, "rejected": 0, "needs_review": 0},
         "activity": [(hour, 0) for hour in hours],
         "batches": [],
@@ -89,7 +89,8 @@ def empty_supervisor_demo_session() -> dict:
             "state_code": item.negeri_code,
             "dun_code": item.dun_code,
             "ballot_position": item.ballot_position,
-            "party": "DEMO",
+            "party": item.party,
+            "party_name": item.party + " (Demo)",
             "vote_count": 0,
             "votes": 0,
             "dataset_type": registry.dataset_type,
@@ -384,7 +385,7 @@ def build_sample_data() -> dict:
                 },
                 {
                     "time": "10:06",
-                    "description": "Demonstration rules applied — not AI classification",
+                    "description": "Demonstration rules applied â€” not AI classification",
                     "batch": DEMO_BATCH_ID,
                     "status": "Completed",
                 },
@@ -491,6 +492,8 @@ BALLOT_READING_FIELDS = (
     "supervisor_candidate_name",
     "supervisor_review_required",
     "supervisor_review_reason",
+    "physical_demo",
+    "physical_ai_evidence",
 )
 
 STRUCTURED_BALLOT_READING_FIELDS = {
@@ -508,7 +511,11 @@ def _copy_reading(ballot: dict, fields: dict) -> None:
     for field in BALLOT_READING_FIELDS:
         if field in fields:
             value = fields[field]
-            if field in STRUCTURED_BALLOT_READING_FIELDS:
+            if field == "physical_ai_evidence":
+                ballot[field] = copy.deepcopy(
+                    value if isinstance(value, dict) else {}
+                )
+            elif field in STRUCTURED_BALLOT_READING_FIELDS:
                 ballot[field] = copy.deepcopy(value or [])
             elif isinstance(value, (bool, int, float)):
                 ballot[field] = copy.deepcopy(value)
@@ -641,8 +648,8 @@ class Store(QObject):
             dun_code = session["dun_code"]
         else:
             state = find_state(election.get("negeri", ""))
-            state_code = state["code"] if state else "—"
-            dun_code = election.get("dun_code") or "—"
+            state_code = state["code"] if state else "â€”"
+            dun_code = election.get("dun_code") or "â€”"
         if not session.get("candidates"):
             if supervisor_scope:
                 session["candidates"] = empty_supervisor_demo_session()["candidates"]
@@ -704,6 +711,85 @@ class Store(QObject):
         stats["pending_reviews"] = pending
         stats["flagged"] = pending
         stats["total_processed"] = len(ballots)
+
+        if supervisor_scope:
+            provisional_valid = 0
+            provisional_rejected = 0
+
+            for record in session["candidates"]:
+                record["provisional_votes"] = 0
+
+            for ballot in ballots:
+                if ballot.get("physical_demo") is not True:
+                    continue
+
+                if ballot.get("outcome") != "pending":
+                    continue
+
+                evidence = ballot.get("physical_ai_evidence") or {}
+
+                if evidence.get("model") != "MobileNetV2 V5":
+                    continue
+
+                status = str(evidence.get("status", "")).upper()
+
+                if status == "INVALID":
+                    provisional_rejected += 1
+
+                elif status == "VALID":
+                    if evidence.get("candidate_matched") is not True:
+                        continue
+
+                    matches = [
+                        record for record in session["candidates"]
+                        if record.get("candidate_id") == evidence.get("candidate_id")
+                        and record.get("candidate_name") == evidence.get("candidate_name")
+                        and record.get("ballot_position") == evidence.get("selected_row")
+                    ]
+
+                    if len(matches) == 1:
+                        matches[0]["provisional_votes"] += 1
+                        provisional_valid += 1
+
+            stats["provisional_valid"] = provisional_valid
+            stats["provisional_rejected"] = provisional_rejected
+
+            verification_pending = 0
+
+            for ballot in ballots:
+                if ballot.get("outcome") != "pending":
+                    continue
+
+                if ballot.get("physical_demo") is not True:
+                    continue
+
+                if ballot.get("decision"):
+                    continue
+
+                evidence = ballot.get("physical_ai_evidence") or {}
+
+                if evidence.get("model") != "MobileNetV2 V5":
+                    continue
+
+                if evidence.get("status") == "INVALID":
+                    verification_pending += 1
+
+                elif evidence.get("status") == "VALID":
+                    matches = [
+                        candidate
+                        for candidate in session["candidates"]
+                        if candidate.get("candidate_id") == evidence.get("candidate_id")
+                        and candidate.get("candidate_name") == evidence.get("candidate_name")
+                        and candidate.get("ballot_position") == evidence.get("selected_row")
+                    ]
+
+                    if evidence.get("candidate_matched") is True and len(matches) == 1:
+                        verification_pending += 1
+
+            stats["verification_pending"] = verification_pending
+            stats["uncertain_pending"] = pending - verification_pending
+
+
         session["classification"]["valid"] = stats["valid"]
         session["classification"]["rejected"] = stats["rejected"]
         session["classification"]["needs_review"] = pending
@@ -717,10 +803,10 @@ class Store(QObject):
             return
         if not dun_applicable(election.get("negeri", "")):
             election["data_kind"] = "not_applicable"
-            election["batch"] = "—"
+            election["batch"] = "â€”"
         elif session["kind"] == "none" and not session["stats"]["total_processed"] and not session["imported"]:
             election["data_kind"] = "none"
-            election["batch"] = "—"
+            election["batch"] = "â€”"
         elif session["kind"] == "imported_session":
             election["data_kind"] = "imported_session"
             election["batch"] = session["batches"][0]["id"] if session["batches"] else "IMPORTED"
@@ -970,6 +1056,36 @@ class Store(QObject):
             "ballot_position": candidate.ballot_position,
         }, ""
 
+    def queue_physical_demo(self, source_path: str, evidence: dict) -> str:
+        """Queue an experimental physical DEMO sample for human review."""
+
+        if not self.settings().get("demo_processing_mode", True):
+            return "disabled"
+
+        if not Path(source_path).is_file():
+            return "failed"
+
+        if not isinstance(evidence, dict):
+            return "failed"
+
+        if evidence.get("model") != "MobileNetV2 V5":
+            return "failed"
+
+        reading = {
+            "physical_demo": True,
+            "physical_ai_evidence": copy.deepcopy(evidence),
+            "supervisor_review_required": True,
+            "supervisor_review_reason": (
+                "Physical DEMO AI prediction requires human verification."
+            ),
+        }
+
+        return self.complete_supervisor_processing(
+            1,
+            source_paths=[source_path],
+            reading=reading,
+        )
+
     def complete_supervisor_processing(
         self,
         processed_count: int,
@@ -1033,7 +1149,7 @@ class Store(QObject):
         )
         self._data["ballot_counter"] += 1
         ballot_id = f"BLT-{self._data['ballot_counter']}"
-        counted = candidate is not None
+        counted = False  # Mandatory human verification
         reason = "" if counted else (
             payload.get("supervisor_review_reason")
             or validation_reason
@@ -1060,6 +1176,39 @@ class Store(QObject):
         }
         _copy_reading(ballot, payload)
         session["ballots"].append(ballot)
+
+        # Record actual DEMO processing activity.
+        hour = datetime.now().strftime("%H:00")
+        activity = dict(session.get("activity", []))
+        activity[hour] = activity.get(hour, 0) + 1
+        session["activity"] = sorted(activity.items())
+
+        evidence = ballot.get("physical_ai_evidence") or {}
+        prediction = evidence.get("status", "")
+
+        if prediction == "VALID":
+            description = (
+                f"{ballot_id}: AI predicted valid - "
+                f"{evidence.get('party') or 'Unresolved party'}"
+            )
+            event_status = "AI Valid"
+
+        elif prediction == "INVALID":
+            description = f"{ballot_id}: AI predicted invalid"
+            event_status = "AI Invalid"
+
+        else:
+            description = f"{ballot_id}: Requires review"
+            event_status = "Needs Review"
+
+        self.add_processing_event(
+            description=description,
+            batch=batch_id,
+            status=event_status,
+        )
+
+        session["processing_events"][0]["user"] = "System"
+
         if counted:
             vote_record = {
                 "ballot_id": ballot_id,
@@ -1098,18 +1247,57 @@ class Store(QObject):
             },
         )
         self._publish_session()
-        self.add_audit(
-            user="System",
-            action="Processed supervisor DEMO ballot",
-            related=ballot_id,
-            event_type="Ballot Processing",
-            status="Completed" if counted else "Warning",
-            detail=(
-                f"DEMO ballot {ballot_id}: "
-                f"{'one verified candidate vote recorded' if counted else 'sent to officer review; no vote counted'}. "
-                f"Reason: {reason or 'complete slate and one clear mark verified'}."
-            ),
-        )
+        if ballot.get("physical_demo") is True:
+            evidence = ballot.get("physical_ai_evidence") or {}
+            prediction = evidence.get("status", "")
+            party = evidence.get("party") or "Unresolved"
+            candidate_name = evidence.get("candidate_name") or "Unresolved"
+            ai_reason = evidence.get("reason") or "Not recorded"
+
+            if prediction == "VALID":
+                audit_action = f"AI predicted valid - {party}"
+                audit_status = "Completed"
+
+            elif prediction == "INVALID":
+                audit_action = "AI predicted invalid ballot"
+                audit_status = "Completed"
+
+            else:
+                audit_action = "Uncertain ballot detected"
+                audit_status = "Warning"
+
+            audit_detail = (
+                f"Physical DEMO ballot: {ballot_id}\n"
+                f"Model: {evidence.get('model', 'Unknown')}\n"
+                f"AI prediction: {prediction}\n"
+                f"Candidate: {candidate_name}\n"
+                f"Political party: {party}\n"
+                f"Reason: {ai_reason}\n"
+                "Experimental AI prediction only. "
+                "Human verification required before finalizing."
+            )
+
+            self.add_audit(
+                user="System",
+                action=audit_action,
+                related=ballot_id,
+                event_type="Ballot Processing",
+                status=audit_status,
+                detail=audit_detail,
+            )
+        else:
+            self.add_audit(
+                user="System",
+                action="Processed supervisor DEMO ballot",
+                related=ballot_id,
+                event_type="Ballot Processing",
+                status="Completed" if counted else "Warning",
+                detail=(
+                    f"DEMO ballot {ballot_id}: "
+                    f"{'one verified candidate vote recorded' if counted else 'sent to officer review; no vote counted'}. "
+                    f"Reason: {reason or 'complete slate and one clear mark verified'}."
+                ),
+            )
         if notify:
             self.message.emit(
                 "DEMO vote recorded once." if counted
@@ -1223,12 +1411,12 @@ class Store(QObject):
                 "batch": batch_id,
                 "reason": outcome.reason,
                 "confidence": None,
-                "status": "Counted" if outcome.counted else "Pending Review",
-                "outcome": "valid" if outcome.counted else "pending",
+                "status": "Pending Review",
+                "outcome": "pending",
                 "detected": outcome.candidate_name if outcome.counted else "",
                 "notes": "",
                 "simulated": False,
-                "counted": outcome.counted,
+                "counted": False,
                 "location_key": location,
                 "data_kind": "imported_session",
                 "source_file": source,
@@ -1240,7 +1428,7 @@ class Store(QObject):
             ballot.update(_blank_reading())
             if reading and (not source_path or reading.get("source_path", source_path) in {"", source_path}):
                 _copy_reading(ballot, reading)
-            if outcome.counted:
+            if False:  # Disable automatic provisional counting
                 self._record_provisional_vote(ballot, outcome, reading or {})
             target_session = self._session_for(location)
             target_session["ballots"].append(ballot)
@@ -1314,7 +1502,7 @@ class Store(QObject):
         official = []
         if negeri and dun_code:
             official = build_candidate_records(
-                state_code=state["code"] if state else "—",
+                state_code=state["code"] if state else "â€”",
                 dun_code=dun_code,
             )
         return adjudicate(
@@ -1389,7 +1577,7 @@ class Store(QObject):
         if ballot["id"] in counted_ids:
             return
         state = find_state(negeri)
-        state_code = state["code"] if state else "—"
+        state_code = state["code"] if state else "â€”"
         if not session.get("candidates"):
             session["candidates"] = build_candidate_records(state_code=state_code, dun_code=dun_code)
         updated = False
@@ -1824,3 +2012,4 @@ class Store(QObject):
         )
         self.message.emit(f"{kind} exported.", "success")
         self.changed.emit()
+

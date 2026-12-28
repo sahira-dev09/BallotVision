@@ -56,7 +56,7 @@ def main() -> None:
     store = Store()
     window = MainWindow(store)
     window.setWindowIcon(icon)
-    window.show()
+    window.showMaximized()
     sys.exit(app.exec())
 
 
