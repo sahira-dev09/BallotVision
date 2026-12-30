@@ -56,10 +56,10 @@ def align_ballot(image_path):
     kernel = np.ones((5, 5), np.uint8)
 
     edges = cv2.morphologyEx(
-        edges,
-        cv2.MORPH_CLOSE,
-        kernel
-    )
+    edges,
+    cv2.MORPH_CLOSE,
+    kernel
+)
 
     contours, _ = cv2.findContours(
         edges,
@@ -79,7 +79,7 @@ def align_ballot(image_path):
 
         area = cv2.contourArea(contour)
 
-        if area < image_area * 0.35:
+        if area < image_area * 0.08:
             continue
 
         perimeter = cv2.arcLength(
@@ -116,8 +116,19 @@ def align_ballot(image_path):
             np.linalg.norm(br - tr)
         ))
 
-        if target_width < 300 or target_height < 200:
-            continue
+        if min(target_width, target_height) < 180:
+         continue
+
+        if max(target_width, target_height) < 350:
+         continue
+
+        aspect_ratio = (
+    max(target_width, target_height)
+    / min(target_width, target_height)
+        )
+
+        if not 2.0 <= aspect_ratio <= 2.8:
+         continue
 
         destination = np.array([
             [0, 0],
@@ -136,6 +147,15 @@ def align_ballot(image_path):
             matrix,
             (target_width, target_height)
         )
+
+        # Normalize portrait ballots to landscape.
+        aligned_height, aligned_width = aligned.shape[:2]
+
+        if aligned_height > aligned_width:
+            aligned = cv2.rotate(
+                aligned,
+                cv2.ROTATE_90_COUNTERCLOCKWISE
+            )
 
         preview = image.copy()
 
