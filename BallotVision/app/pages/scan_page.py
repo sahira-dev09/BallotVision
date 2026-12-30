@@ -649,9 +649,14 @@ class ScanPage(QWidget):
 
         return card
     def _build_camera_card(self) -> Card:
+        self._camera = None
+        self._latest_frame = None
+        self._camera_timer = QTimer(self)
+        self._camera_timer.timeout.connect(self._update_camera_frame)
+
         card = Card()
         card.layout.addWidget(
-            SectionTitle("AI camera / live capture", "Not available in this prototype")
+            SectionTitle("AI camera / live capture", "Capture physical DEMO ballot images")
         )
         body = QHBoxLayout()        
         body.setSpacing(12)
@@ -659,23 +664,37 @@ class ScanPage(QWidget):
         self.camera_preview.setObjectName("cameraPreview")
         self.camera_preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.camera_preview.setWordWrap(True)
-        self.camera_preview.setMinimumHeight(96)
-        self.camera_preview.setMaximumHeight(120)
+        self.camera_preview.setMinimumHeight(150)
+        self.camera_preview.setMaximumHeight(170)
         self.camera_preview.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-        body.addWidget(self.camera_preview, 2)
+        body.addWidget(self.camera_preview, 4)
         side = QVBoxLayout()
         side.setSpacing(8)
         self.camera_badge = StatusBadge("Not connected", "neutral")
         side.addWidget(self.camera_badge, 0, Qt.AlignmentFlag.AlignLeft)
         self.camera_message = QLabel(
-            "This button only reports that no camera service is installed. It does not import files."
+            "Connect a laptop, USB or phone camera."
         )
         self.camera_message.setObjectName("hintLabel")
         self.camera_message.setWordWrap(True)
         side.addWidget(self.camera_message)
-        connect_btn = QPushButton("Check camera connection")
-        connect_btn.clicked.connect(self._connect_camera)
-        side.addWidget(connect_btn, 0, Qt.AlignmentFlag.AlignLeft)
+        self.camera_connect_btn = QPushButton("Check camera connection")
+        self.camera_connect_btn.clicked.connect(self._connect_camera)
+        side.addWidget(self.camera_connect_btn, 0, Qt.AlignmentFlag.AlignLeft)
+
+        buttons = QHBoxLayout()
+
+        self.camera_capture_btn = QPushButton("Capture Ballot")
+        self.camera_capture_btn.clicked.connect(self._capture_ballot)
+        self.camera_capture_btn.setEnabled(False)
+        buttons.addWidget(self.camera_capture_btn)
+
+        self.camera_disconnect_btn = QPushButton("Disconnect")
+        self.camera_disconnect_btn.clicked.connect(self._disconnect_camera)
+        self.camera_disconnect_btn.setEnabled(False)
+        buttons.addWidget(self.camera_disconnect_btn)
+
+        side.addLayout(buttons)
         body.addLayout(side, 3)
         card.layout.addLayout(body)
         return card
@@ -1156,20 +1175,79 @@ class ScanPage(QWidget):
         self.preview_notes.setText(f"{file_path.name}\n{dims}\n\n{detail}")
 
     def _connect_camera(self) -> None:
-        self.camera_badge.set_kind("warning", "Not available")
-        self.camera_preview.setText("Camera integration pending\n\nNo capture device was opened.")
+        import cv2
+        from PySide6.QtWidgets import QInputDialog
+
+        if self._camera is not None:
+            return
+
+        options = [
+            "Laptop webcam",
+            "External USB webcam",
+            "Phone camera (CamStream)"
+        ]
+
+        source, ok = QInputDialog.getItem(
+            self,
+            "Connect Camera",
+            "Select camera source:",
+            options,
+            0,
+            False
+        )
+
+        if not ok:
+            return
+
+        try:
+            if source == options[2]:
+                url, ok = QInputDialog.getText(
+                    self,
+                    "Phone Camera",
+                    "Enter CamStream MJPEG URL:"
+                )
+
+                if not ok or not url.strip():
+                    return
+
+                camera = cv2.VideoCapture(url.strip())
+
+            else:
+                index = 0 if source == options[0] else 1
+                camera = cv2.VideoCapture(index, cv2.CAP_DSHOW)
+
+        except Exception:
+            self.camera_message.setText(
+                "Unable to initialize the camera."
+            )
+            return
+
+        if not camera.isOpened():
+            camera.release()
+            self.camera_badge.set_kind(
+                "warning", "Connection failed"
+            )
+            self.camera_message.setText(
+                "Check the camera source and try again."
+            )
+            return
+
+        self._camera = camera
+        self._latest_frame = None
+
+        self.camera_badge.set_kind(
+            "success", "Connected"
+        )
+
         self.camera_message.setText(
-            "No camera driver is linked to BallotVision. Import a ballot image to continue."
+            "Live camera preview is active."
         )
-        self.store.add_audit(
-            user="Sahira",
-            action="Checked camera connection",
-            related="CAMERA",
-            event_type="System Event",
-            status="Warning",
-            detail="Camera integration is pending. No device was opened.",
-        )
-        self.store.message.emit("Camera is not connected. Use Upload Image or Upload Folder instead.", "warning")
+
+        self.camera_connect_btn.setEnabled(False)
+        self.camera_disconnect_btn.setEnabled(True)
+        self.camera_capture_btn.setEnabled(False)
+
+        self._camera_timer.start(33)
 
     def _update_camera_frame(self) -> None:
         import cv2
@@ -1237,22 +1315,19 @@ class ScanPage(QWidget):
             self.camera_message.setText("DEMO Processing Mode is off.")
             return
 
-        path, _ = QFileDialog.getSaveFileName(
-            self,
-            "Save captured DEMO ballot",
-            f"captured_ballot_{uuid4().hex[:8]}.png",
-            "PNG Image (*.png)"
+        from tempfile import gettempdir
+
+        capture_folder = Path(gettempdir()) / "BallotVision" / "captures"
+        path = str(
+            capture_folder / f"captured_ballot_{uuid4().hex[:8]}.png"
         )
 
-        if not path:
-            return
-
-        if not path.lower().endswith(".png"):
-            path += ".png"
+        captured_frame = self._latest_frame.copy()
 
         try:
+            capture_folder.mkdir(parents=True, exist_ok=True)
             success, encoded = cv2.imencode(
-                ".png", self._latest_frame.copy()
+                ".png", captured_frame
             )
 
             if not success:
@@ -1264,7 +1339,6 @@ class ScanPage(QWidget):
             self.camera_message.setText("Failed to save captured image.")
             return
 
-        self._disconnect_camera()
 
         path = str(Path(path).resolve())
 
@@ -1287,7 +1361,7 @@ class ScanPage(QWidget):
         )
 
         self.camera_message.setText(
-            "Ballot captured. Click Classify Image."
+            "Ballot uploaded automatically. Camera remains connected."
         )
 
     def _disconnect_camera(self) -> None:
@@ -1313,7 +1387,6 @@ class ScanPage(QWidget):
             "Camera disconnected."
         )
 
-        self.camera_source.setEnabled(True)
         self.camera_connect_btn.setEnabled(True)
         self.camera_disconnect_btn.setEnabled(False)
 
